@@ -14,7 +14,7 @@
 #           fendix-app
 
 # ---- Stage 1: Build the Go binaries ----
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go-builder
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS go-builder
 RUN test "$(go env GOVERSION)" = go1.27.4
 # Base image pinned to digest — see Dockerfile for rationale.
 
