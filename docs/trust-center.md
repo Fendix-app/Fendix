@@ -4,7 +4,7 @@
 > ordinary software. This page is the single index of how we earn that trust —
 > every claim links to something you can read, run, or reproduce.
 
-Release-integrity references reviewed: **2026-11-21, v3.8.1**. The historical enterprise-review findings below retain their original evidence dates.
+Release-integrity references reviewed: **2026-12-20, v3.8.2**. The historical enterprise-review findings below retain their original evidence dates.
 
 ---
 
@@ -49,7 +49,7 @@ outside that flag. See [Privacy](privacy.md) for the exact hermetic commands.
 
 ## 3. Integrity of what you install
 
-The current stable release is [v3.8.1](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.1), built from commit `e3e3eadaaecb8670973f7acbc7b0cc4d3fca34c0` with Go 1.27.4. It is a security rebuild of v3.8.0 with unchanged scanner behaviour, report schema and finding identity. Verification binds the bytes or image digest to that exact release signer; it does not certify that every bundled dependency has no advisory.
+The current stable release is [v3.8.2](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.2), built from commit `6872e71fe70465048a3f88e98c26ffc7fc7faccc` with Go 1.27.5. It is a security rebuild of v3.8.1 with unchanged scanner behaviour, report schema and finding identity. Verification binds the bytes or image digest to that exact release signer; it does not certify that every bundled dependency has no advisory.
 
 | Topic | Where |
 |-------|-------|
@@ -81,9 +81,9 @@ fendix scan --code . --offline --python-engine=false --no-plugins
 # Reproduce the benchmark baseline:
 fendix benchmark run --target all
 
-# Verify the current public container at its immutable v3.8.1 digest:
-REF='docker.io/fendixapp/fendix@sha256:2752d6114b209b2c3b986b49950c0238b7e72d98c988eb9c5ee623fcd7c9ff1a'
-IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1'
+# Verify the current public container at its immutable v3.8.2 digest:
+REF='docker.io/fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda'
+IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2'
 ISSUER='https://token.actions.githubusercontent.com'
 
 cosign verify \

@@ -11,7 +11,7 @@ Fendix can combine runtime probes and static analyzers in one scan. When both en
 
 ---
 
-Current stable release: **[v3.8.1](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.1)**. This is the Go 1.27.4 security rebuild of v3.8.0; scanner behaviour, report schema and finding identity are unchanged. See [the changelog](CHANGELOG.md#381---2026-11-20).
+Current stable release: **[v3.8.2](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.2)**. This is the Go 1.27.5 security rebuild of v3.8.1; scanner behaviour, report schema and finding identity are unchanged. See [the changelog](CHANGELOG.md#382---2026-12-20).
 
 ## Accuracy
 
@@ -181,7 +181,7 @@ before you install it again.
 curl -fsSL https://get.fendix.dev/install.sh | sh
 ```
 
-Downloads the latest release binary, verifies its SHA-256 checksum, and installs to `/usr/local/bin/fendix`. Override the install directory with `FENDIX_DIR=$HOME/.local/bin` and the version with `FENDIX_VERSION=v3.8.1`.
+Downloads the latest release binary, verifies its SHA-256 checksum, and installs to `/usr/local/bin/fendix`. Override the install directory with `FENDIX_DIR=$HOME/.local/bin` and the version with `FENDIX_VERSION=v3.8.2`.
 
 `get.fendix.dev` is served from the official [`homebrew-fendix`](https://github.com/Fendix-app/homebrew-fendix) repository through GitHub Pages. To inspect the script before piping to a shell:
 
@@ -195,7 +195,7 @@ If `get.fendix.dev` is ever unreachable, the `raw.githubusercontent.com` URL is 
 
 ```bash
 ARCH=$(dpkg --print-architecture)   # amd64 or arm64
-VERSION=v3.8.1
+VERSION=v3.8.2
 URL="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}/fendix-${VERSION}-linux-${ARCH}.deb"
 curl -fsSL -o fendix.deb "${URL}"
 sudo dpkg -i fendix.deb && sudo apt-get install -f
@@ -211,7 +211,7 @@ case "$(uname -m)" in
   x86_64)  PKG_ARCH=amd64 ;;
   aarch64) PKG_ARCH=arm64 ;;
 esac
-VERSION=v3.8.1
+VERSION=v3.8.2
 sudo dnf install \
   "https://github.com/Fendix-app/Fendix/releases/download/${VERSION}/fendix-${VERSION}-linux-${PKG_ARCH}.rpm"
 ```
@@ -219,8 +219,8 @@ sudo dnf install \
 ### Docker
 
 ```bash
-docker pull fendixapp/fendix:3.8.1
-docker run --rm fendixapp/fendix:3.8.1 scan --url https://api.example.com
+docker pull fendixapp/fendix:3.8.2
+docker run --rm fendixapp/fendix:3.8.2 scan --url https://api.example.com
 ```
 
 The Docker image is multi-architecture (`linux/amd64` and `linux/arm64`) and includes Python and the static-analysis dependencies, so hybrid mode works out of the box. Pin a version or digest for reproducible use.
@@ -230,7 +230,7 @@ The Docker image is multi-architecture (`linux/amd64` and `linux/arm64`) and inc
 Pick a binary for your platform from the [latest official engine release](https://github.com/Fendix-app/Fendix/releases/latest) (`linux/amd64`, `linux/arm64`, `darwin/amd64`, or `darwin/arm64`), verify the matching `.sha256` file, and place it on your PATH:
 
 ```bash
-curl -fsSL -o fendix https://github.com/Fendix-app/Fendix/releases/download/v3.8.1/fendix-v3.8.1-darwin-arm64
+curl -fsSL -o fendix https://github.com/Fendix-app/Fendix/releases/download/v3.8.2/fendix-v3.8.2-darwin-arm64
 shasum -a 256 fendix  # compare against the .sha256 alongside the binary
 chmod +x fendix && sudo mv fendix /usr/local/bin/fendix
 ```
@@ -261,7 +261,7 @@ Release binaries and `.deb` / `.rpm` packages ship with `.crt` + `.sig` sidecars
 Verify a binary:
 
 ```bash
-VERSION=v3.8.1
+VERSION=v3.8.2
 ASSET=fendix-${VERSION}-linux-amd64
 BASE="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}"
 
@@ -280,11 +280,11 @@ cosign verify-blob \
 
 Releases after v3.4.1 use `Fendix-app/Fendix` in the certificate identity. Binary certificates through v3.4.1 keep the immutable pre-transfer workflow identity they were issued with; [`SECURITY.md`](SECURITY.md) shows how to verify them.
 
-For the current v3.8.1 Docker image, use `cosign verify` against the immutable digest and the official workflow identity:
+For the current v3.8.2 Docker image, use `cosign verify` against the immutable digest and the official workflow identity:
 
 ```bash
-cosign verify fendixapp/fendix@sha256:2752d6114b209b2c3b986b49950c0238b7e72d98c988eb9c5ee623fcd7c9ff1a \
-  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1" \
+cosign verify fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda \
+  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2" \
   --certificate-oidc-issuer     "https://token.actions.githubusercontent.com"
 ```
 
@@ -508,7 +508,7 @@ fendix report --input findings.json --format html --output report.html
 | `fendix version` | Print version, OS, and architecture information |
 | `fendix managed` | **Preview (ADR-010), new in v3.5.0:** create context and submit evidence under the managed-CI contract |
 
-The published stable release is v3.8.1. `managed` and its two hidden producer
+The published stable release is v3.8.2. `managed` and its two hidden producer
 flags ship in it as a preview under ADR-010: they sit outside the stable
 compatibility contract and are not a product availability claim. No command defines a Cobra alias. Run
 `fendix <command> --help` for the executable flag contract.
@@ -676,7 +676,7 @@ verbatim in `result.properties.evidence`.
 
 ## CI/CD Integration
 
-The composite Action, standalone CLI and digest-pinned reference workflow below all use the current v3.8.1 release.
+The current standalone CLI and container release is v3.8.2. The composite Action and digest-pinned reference-workflow examples below keep the v3.8.1 pairing that passed the end-to-end matrix; updating the install pins does not certify a new Action pairing or move `@v1`. The Action's default, `version: latest`, installs v3.8.2.
 
 Fendix's `init` command generates starter files for three CI systems:
 
@@ -1304,7 +1304,7 @@ fendix/
 
 ### Prerequisites
 
-- Go 1.25+ (official v3.8.1 releases are built with Go 1.27.4)
+- Go 1.25+ (official v3.8.2 releases are built with Go 1.27.5)
 - Python 3.9+
 - Make
 

@@ -12,7 +12,7 @@ choose between them or want signature-verification details.
 
 ---
 
-Current stable release: **[v3.8.1](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.1)**. The official binary and container toolchain use Go 1.27.4.
+Current stable release: **[v3.8.2](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.2)**. The official binary and container toolchain use Go 1.27.5.
 
 ## Choose a path
 
@@ -35,7 +35,7 @@ Current stable release: **[v3.8.1](https://github.com/Fendix-app/Fendix/releases
 | Source checkout | Available from the checkout's `./python` directory. |
 
 `--code` auto-enables the Python phase unless `--python-engine=false` is
-explicit. On a standalone v3.8.1 install with no version-matched tree supplied
+explicit. On a standalone v3.8.2 install with no version-matched tree supplied
 through `FENDIX_ENGINE` or an engine pin, that phase is recorded
 `skipped/dependency_missing`; native secrets, textscan, Semgrep orchestration,
 and native dependency analyzers continue. Use the official container or a
@@ -72,7 +72,7 @@ Downloads the latest release binary, verifies its sha256 checksum, and
 installs to `/usr/local/bin/fendix`. Override:
 
 - `FENDIX_DIR=$HOME/.local/bin` — install to a user-writable directory.
-- `FENDIX_VERSION=v3.8.1` — pin a specific version.
+- `FENDIX_VERSION=v3.8.2` — pin a specific version.
 - `FENDIX_REPO=...` — pull from a fork or private mirror.
 - `FENDIX_SHA256=<hex>` — refuse any binary whose SHA-256 differs (a pin
   that holds even if the release is later replaced). From v3.5.1.
@@ -104,7 +104,7 @@ curl -fsSL https://get.fendix.dev/install.sh | less
 ```bash
 # Pick the right architecture for your host
 ARCH=$(dpkg --print-architecture)         # amd64 or arm64
-VERSION=v3.8.1                            # current release at time of writing
+VERSION=v3.8.2                            # current release at time of writing
 FILE="fendix-${VERSION}-linux-${ARCH}.deb"
 URL="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}/${FILE}"
 
@@ -131,7 +131,7 @@ case "$ARCH" in
   x86_64)  PKG_ARCH=amd64 ;;
   aarch64) PKG_ARCH=arm64 ;;
 esac
-VERSION=v3.8.1
+VERSION=v3.8.2
 FILE="fendix-${VERSION}-linux-${PKG_ARCH}.rpm"
 URL="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}/${FILE}"
 
@@ -151,8 +151,8 @@ Uninstall with `sudo dnf remove fendix`.
 ## Docker
 
 ```bash
-docker pull fendixapp/fendix:3.8.1
-docker run --rm fendixapp/fendix:3.8.1 scan --url https://api.example.com
+docker pull fendixapp/fendix:3.8.2
+docker run --rm fendixapp/fendix:3.8.2 scan --url https://api.example.com
 ```
 
 The image is multi-arch (linux/amd64 + linux/arm64); `docker pull` picks
@@ -164,7 +164,7 @@ mode works out of the box.
 > produced by one of those cannot say which engine version wrote it — including
 > SARIF `driver.version`. From v2.0.1 the build takes the git tag, matching how
 > the platform binaries have always been stamped. Pin a tag
-> (`fendixapp/fendix:3.8.1`) or a digest rather than `:latest`
+> (`fendixapp/fendix:3.8.2`) or a digest rather than `:latest`
 > if you need that to be reproducible. A locally built image still reports
 > `docker`, deliberately: a plain `docker build .` has no tag to claim.
 
@@ -176,7 +176,7 @@ Pick a binary for your platform from the
 matching `.sha256` file, and place it on your PATH:
 
 ```bash
-VERSION=v3.8.1
+VERSION=v3.8.2
 FILE="fendix-${VERSION}-darwin-arm64"
 URL="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}/${FILE}"
 
@@ -192,7 +192,7 @@ fendix version
 
 ## Build from source
 
-Requires Go 1.25+ and Python 3.9+. Official v3.8.1 release builds use Go 1.27.4.
+Requires Go 1.25+ and Python 3.9+. Official v3.8.2 release builds use Go 1.27.5.
 
 ```bash
 git clone https://github.com/Fendix-app/Fendix.git
@@ -224,11 +224,11 @@ Certificates through v3.4.1 keep their pre-transfer identity; see
 
 ```bash
 cosign verify-blob \
-  --certificate fendix-v3.8.1-linux-amd64.crt \
-  --signature   fendix-v3.8.1-linux-amd64.sig \
-  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1" \
+  --certificate fendix-v3.8.2-linux-amd64.crt \
+  --signature   fendix-v3.8.2-linux-amd64.sig \
+  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  fendix-v3.8.1-linux-amd64
+  fendix-v3.8.2-linux-amd64
 ```
 
 For a signed binding between the binary digest and its source commit, follow
@@ -241,18 +241,18 @@ Verify a `.deb` or `.rpm` package (same pattern, swap the asset name):
 
 ```bash
 cosign verify-blob \
-  --certificate fendix-v3.8.1-linux-amd64.deb.crt \
-  --signature   fendix-v3.8.1-linux-amd64.deb.sig \
-  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1" \
+  --certificate fendix-v3.8.2-linux-amd64.deb.crt \
+  --signature   fendix-v3.8.2-linux-amd64.deb.sig \
+  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  fendix-v3.8.1-linux-amd64.deb
+  fendix-v3.8.2-linux-amd64.deb
 ```
 
 Verify the Docker image (signs the multi-arch manifest digest):
 
 ```bash
-cosign verify fendixapp/fendix@sha256:2752d6114b209b2c3b986b49950c0238b7e72d98c988eb9c5ee623fcd7c9ff1a \
-  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1" \
+cosign verify fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda \
+  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 ```
 
