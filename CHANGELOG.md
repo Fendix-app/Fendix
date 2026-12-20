@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.2] - 2026-12-20
+
+### Security
+
+- Build release binaries and both container images with Go 1.27.5, and ship
+  that toolchain for govulncheck. This fixes six advisories in the bundled
+  standard library (`net/http`, `mime/multipart` and `encoding/json`):
+  CVE-2026-97044 (GO-2026-7051), CVE-2026-97047 (GO-2026-7052),
+  CVE-2026-97048 (GO-2026-7037), CVE-2026-97049 (GO-2026-7039),
+  CVE-2026-97050 (GO-2026-7038) and CVE-2026-97053 (GO-2026-7049). The
+  builder image is pinned by digest.
+- No scanner source, report schema, finding identity or decision-policy change.
+
 ## [3.8.1] - 2026-11-20
 
 ### Security
