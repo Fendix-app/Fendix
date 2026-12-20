@@ -184,13 +184,13 @@ PY
 
 ### Verifying per-binary SLSA provenance
 
-From the first release after v3.8.1, each binary ships a Sigstore bundle,
+From the first release after v3.8.2, each binary ships a Sigstore bundle,
 `fendix-vX.Y.Z-<os>-<arch>.sigstore.json`. The bundle holds the DSSE-signed
 SLSA v1.0 provenance, the Fulcio certificate and the Rekor inclusion proof, so
 it verifies on its own:
 
 ```sh
-VERSION=vX.Y.Z   # a release after v3.8.1
+VERSION=vX.Y.Z   # a release after v3.8.2
 ASSET="fendix-${VERSION}-linux-amd64"
 BASE="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}"
 for FILE in "$ASSET" "$ASSET.sigstore.json"; do
@@ -213,7 +213,7 @@ The `.predicate.json` and `.intoto.jsonl` files beside each binary are the
 plain predicate and in-toto statement. They carry no signature; do not pass
 them to cosign as a signature.
 
-**Releases up to and including v3.8.1 have no per-binary bundle.** Their
+**Releases up to and including v3.8.2 have no per-binary bundle.** Their
 `.intoto.jsonl` is an unsigned statement and cannot be verified on its own
 (issue #90); they will not be re-signed. For those releases, the binary
 signature and the signed build record above are the verifiable release

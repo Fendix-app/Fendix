@@ -10,15 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Per-binary SLSA provenance can now be verified on its own (#90).** Up to
-  v3.8.1 each binary's `.intoto.jsonl` was a bare in-toto statement with no
+  v3.8.2 each binary's `.intoto.jsonl` was a bare in-toto statement with no
   signature, so no cosign command could verify it. Each binary now ships
   `fendix-vX.Y.Z-<os>-<arch>.sigstore.json`, a Sigstore bundle holding the
   signed provenance, its certificate and the Rekor proof, verified with
   `cosign verify-blob-attestation --bundle` as shown in `SECURITY.md`. The
   release workflow runs that recipe on every binary before publishing, and a
   regression test keeps the recipe and the workflow in step. The
-  `.intoto.jsonl` statement is still published. Releases up to v3.8.1 are not
+  `.intoto.jsonl` statement is still published. Releases up to v3.8.2 are not
   re-signed and have no bundle.
+
+## [3.8.2] - 2026-12-20
+
+### Security
+
+- Build release binaries and both container images with Go 1.27.5, and ship
+  that toolchain for govulncheck. This fixes six advisories in the bundled
+  standard library (`net/http`, `mime/multipart` and `encoding/json`):
+  CVE-2026-97044 (GO-2026-7051), CVE-2026-97047 (GO-2026-7052),
+  CVE-2026-97048 (GO-2026-7037), CVE-2026-97049 (GO-2026-7039),
+  CVE-2026-97050 (GO-2026-7038) and CVE-2026-97053 (GO-2026-7049). The
+  builder image is pinned by digest.
+- No scanner source, report schema, finding identity or decision-policy change.
 
 ## [3.8.1] - 2026-11-20
 

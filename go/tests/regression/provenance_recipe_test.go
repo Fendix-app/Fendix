@@ -11,7 +11,7 @@ import (
 )
 
 // TestBinaryProvenanceRecipeMatchesTheRelease guards issue #90. Releases up to
-// v3.8.1 published each binary's SLSA provenance as a bare in-toto statement
+// v3.8.2 published each binary's SLSA provenance as a bare in-toto statement
 // (cosign attest-blob --output-attestation), with no signature, while
 // SECURITY.md told users to verify it with cosign verify-blob-attestation. The
 // recipe could not succeed for any release, and nothing noticed.
