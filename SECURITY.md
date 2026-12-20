@@ -14,7 +14,7 @@ This document covers two things:
 
 ## Supported versions
 
-Current stable release: **v3.8.1** (2026-11-20 — see
+Current stable release: **v3.8.2** (2026-12-20 — see
 [`CHANGELOG.md`](CHANGELOG.md)).
 
 | Version | Supported          |
@@ -29,7 +29,7 @@ fixes only on the previous one.** Everything below `3.7.0` is end of life and
 will not receive backports; upgrade to `3.8.x`.
 
 A patch release on the supported branch is the delivery vehicle for a fix
-(e.g. `3.8.1` for a `3.8.x` issue).
+(e.g. `3.8.2` for a `3.8.x` issue).
 
 ## Reporting a vulnerability
 
@@ -111,7 +111,7 @@ identity that produced them.
 
 ```sh
 # Download the binary and its .sig + .crt sidecars from this release:
-VERSION=v3.8.1
+VERSION=v3.8.2
 ASSET="fendix-${VERSION}-linux-amd64"
 IDENTITY="https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/${VERSION}"
 cosign verify-blob \
@@ -127,11 +127,11 @@ identity, wrong signing time, tampered binary — exits non-zero.
 
 ### Verifying the Docker image
 
-The v3.8.1 multi-architecture manifest is pinned below. Its signature, CycloneDX SBOM and SLSA provenance use the same exact release workflow identity. Binaries and the image toolchain use Go 1.27.4; this fixes CVE-2026-97054 (GO-2026-6859). The remaining image advisories require their own reachability review; a valid signature is not a vulnerability-free claim.
+The v3.8.2 multi-architecture manifest is pinned below. Its signature, CycloneDX SBOM and SLSA provenance use the same exact release workflow identity. Binaries and the image toolchain use Go 1.27.5; this fixes six standard-library advisories: CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053. The remaining image advisories require their own reachability review; a valid signature is not a vulnerability-free claim.
 
 ```sh
-REF='docker.io/fendixapp/fendix@sha256:2752d6114b209b2c3b986b49950c0238b7e72d98c988eb9c5ee623fcd7c9ff1a'
-IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1'
+REF='docker.io/fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda'
+IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2'
 ISSUER='https://token.actions.githubusercontent.com'
 
 cosign verify \
@@ -142,12 +142,12 @@ cosign verify \
 
 ### Verifying binary release binding
 
-The v3.8.1 release publishes a signed `build-record.json` that binds each
+The v3.8.2 release publishes a signed `build-record.json` that binds each
 executable digest to its release tag, source commit and workflow. Verify the
 record's signature, then compare the downloaded binary with its entry:
 
 ```sh
-VERSION=v3.8.1
+VERSION=v3.8.2
 ASSET="fendix-${VERSION}-linux-amd64"
 BASE="https://github.com/Fendix-app/Fendix/releases/download/${VERSION}"
 for FILE in build-record.json build-record.json.crt build-record.json.sig; do
@@ -169,16 +169,16 @@ record = json.loads(Path("build-record.json").read_text())
 asset = Path(sys.argv[1])
 expected_source = {
     "repository": "Fendix-app/Fendix",
-    "tag": "v3.8.1",
-    "commit": "e3e3eadaaecb8670973f7acbc7b0cc4d3fca34c0",
+    "tag": "v3.8.2",
+    "commit": "6872e71fe70465048a3f88e98c26ffc7fc7faccc",
 }
-if record["engine_version"] != "v3.8.1" or record["source"] != expected_source:
+if record["engine_version"] != "v3.8.2" or record["source"] != expected_source:
     raise SystemExit("unexpected release or source in build record")
 entries = [a for a in record["artifacts"] if a["download_name"] == asset.name]
 digest = "sha256:" + hashlib.sha256(asset.read_bytes()).hexdigest()
 if len(entries) != 1 or entries[0]["executable_sha256"] != digest:
     raise SystemExit("binary does not match the signed build record")
-print("Binary matches the signed v3.8.1 release record")
+print("Binary matches the signed v3.8.2 release record")
 PY
 ```
 
@@ -228,8 +228,8 @@ via cosign keyless (Sigstore Fulcio + GitHub Actions OIDC). It records the
 workflow, source commit, runner and build inputs:
 
 ```sh
-REF='docker.io/fendixapp/fendix@sha256:2752d6114b209b2c3b986b49950c0238b7e72d98c988eb9c5ee623fcd7c9ff1a'
-IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1'
+REF='docker.io/fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda'
+IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2'
 ISSUER='https://token.actions.githubusercontent.com'
 
 cosign verify-attestation \
@@ -253,15 +253,15 @@ carries an in-toto attestation uploaded to Rekor.
 ```sh
 # Per-binary SBOM signature (same flow as the binary itself):
 cosign verify-blob \
-  --certificate fendix-v3.8.1-linux-amd64.cdx.json.crt \
-  --signature   fendix-v3.8.1-linux-amd64.cdx.json.sig \
-  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1" \
+  --certificate fendix-v3.8.2-linux-amd64.cdx.json.crt \
+  --signature   fendix-v3.8.2-linux-amd64.cdx.json.sig \
+  --certificate-identity "https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  fendix-v3.8.1-linux-amd64.cdx.json
+  fendix-v3.8.2-linux-amd64.cdx.json
 
 # Docker image SBOM attestation (verifies against the Rekor log):
-REF='docker.io/fendixapp/fendix@sha256:2752d6114b209b2c3b986b49950c0238b7e72d98c988eb9c5ee623fcd7c9ff1a'
-IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.1'
+REF='docker.io/fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda'
+IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2'
 ISSUER='https://token.actions.githubusercontent.com'
 
 cosign verify-attestation \
