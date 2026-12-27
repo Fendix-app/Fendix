@@ -1093,6 +1093,9 @@ func (ls *lineScanner) scan(seg segment) {
 			}
 			match := line[sub[0]:sub[1]]
 			vStart, vEnd, hasValue := secretValueSpan(pat, line, sub)
+			if hasValue && pythonNonCredential(rel, pat.id, line, sub, vStart, vEnd, seg.first) {
+				continue
+			}
 			// B1/B2: drop matches that are references-not-credentials
 			// (an ARN / Secrets-Manager lookup key) or well-known
 			// placeholders (YOUR_TOKEN_HERE, example keys, changeme…).
