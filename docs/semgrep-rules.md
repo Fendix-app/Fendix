@@ -580,6 +580,9 @@ Source: [`go/internal/scanner/semgrep/rules/injection.yaml`](../go/internal/scan
         - pattern: $CURSOR.execute("..." + ..., ...)
         - patterns:
             - pattern: $CURSOR.execute(f"...{$VAR}...", ...)
+            # schema_editor.execute() has two branches of its own, not shown:
+            # the Django migration exception described below.
+            - pattern-not: schema_editor.execute(...)
             - metavariable-pattern:
                 metavariable: $VAR
                 patterns:
@@ -629,6 +632,20 @@ branch covers both: it fires on a name that a nested function declares
 literal replaced by an import of the same name (`TABLE = "users"`, then
 `from settings import TABLE`, or the import inside the function) keeps the
 literal's value and is not reported.
+
+One interpolation that is not a constant is accepted: in a file that imports
+`migrations` from `django.db`, a table name quoted from a static model.
+
+```python
+Item = apps.get_model("catalog", "Item")
+table = schema_editor.quote_name(Item._meta.db_table)
+schema_editor.execute(f"LOCK TABLE {table}")
+```
+
+A quoted name from anywhere else, a second interpolation, another cursor, and
+a table, model, `schema_editor` or `apps` that is assigned again are still
+reported. The Python engine has the same exception, because both report this
+call: changing only one moves the finding to the other.
 
 ### Secrets — hardcoded password / key assignment
 

@@ -13,6 +13,15 @@ rules:
   # same-named module literal. A rule-level `pattern-not-inside: $VAR = "..."`
   # would also hide the other alternatives and a local rebound from input
   # (v3.7.0).
+  # A Django migration that interpolates only a table name it quoted from a
+  # static model (schema_editor.quote_name(Model._meta.db_table)) is not
+  # reported. The Python engine has the same exception (_migration_table_sql):
+  # keep the two in step, or the finding only moves from one to the other. A
+  # rebound table, model, schema_editor or apps is still reported; a table
+  # rebound by tuple assignment or `:=` is left to the Python engine.
+  # Each branch repeats the f-string pattern so that $VAR in the exclusion is
+  # the interpolated name: nested under a plain execute(...), it is any name,
+  # and one quoted table hides every other query in the function.
   - id: python-sql-injection-string-format
     patterns:
       - pattern-either:
@@ -20,11 +29,77 @@ rules:
           - pattern: $CURSOR.execute("..." + ..., ...)
           - patterns:
               - pattern: $CURSOR.execute(f"...{$VAR}...", ...)
+              - pattern-not: schema_editor.execute(...)
               - metavariable-pattern:
                   metavariable: $VAR
                   patterns:
                     - pattern: $PART
                     - pattern-not: '"..."'
+          - patterns:
+              - pattern: schema_editor.execute(f"...{$VAR}...", ...)
+              - metavariable-pattern:
+                  metavariable: $VAR
+                  patterns:
+                    - pattern: $PART
+                    - pattern-not: '"..."'
+              - pattern-not-inside: |
+                  from django.db import migrations
+                  ...
+                  def $FUNC(...):
+                    ...
+                    $MODEL = apps.get_model("...", "...")
+                    ...
+                    $VAR = schema_editor.quote_name($MODEL._meta.db_table)
+                    ...
+          - patterns:
+              - pattern: schema_editor.execute(f"...{$VAR}...", ...)
+              - metavariable-pattern:
+                  metavariable: $VAR
+                  patterns:
+                    - pattern: $PART
+                    - pattern-not: '"..."'
+              - pattern-either:
+                  - pattern-inside: |
+                      def $FUNC(...):
+                        ...
+                        $VAR = schema_editor.quote_name(...)
+                        ...
+                        $VAR = $VALUE
+                        ...
+                  - pattern-inside: |
+                      def $FUNC(...):
+                        ...
+                        $VAR = schema_editor.quote_name(...)
+                        ...
+                        $VAR += $VALUE
+                        ...
+                  - pattern-inside: |
+                      def $FUNC(...):
+                        ...
+                        $VAR = schema_editor.quote_name(...)
+                        ...
+                        for $VAR in $VALUE:
+                          ...
+                        ...
+                  - pattern-inside: |
+                      def $FUNC(...):
+                        ...
+                        $MODEL = apps.get_model(...)
+                        ...
+                        $MODEL = $VALUE
+                        ...
+                        $VAR = schema_editor.quote_name($MODEL._meta.db_table)
+                        ...
+                  - pattern-inside: |
+                      def $FUNC(...):
+                        ...
+                        schema_editor = $VALUE
+                        ...
+                  - pattern-inside: |
+                      def $FUNC(...):
+                        ...
+                        apps = $VALUE
+                        ...
           - patterns:
               - pattern: $CURSOR.execute(f"...{$VAR}...", ...)
               - pattern-either:
