@@ -554,9 +554,9 @@ func NoteRefusedSymlink(cov *scope.Coverage, absRoot, path string, reads func(ba
 type emitted struct {
 	ev      evidence.Evidence
 	markers []string
-	// pythonField is set on a database URL whose password is an f-string
-	// field: the name it reads (see dropPythonFields).
-	pythonField string
+	// python is set on a database URL in a Python file that holds no
+	// credential of its own (see dropPythonFields).
+	python *pythonDrop
 }
 
 // scanTree is the body of ScanWithAllowlist: it walks codePath (or reads the
@@ -998,10 +998,17 @@ type lineScanner struct {
 	// credential still redacts it (carry.go).
 	carry     []carriedSpan
 	carryLine int
-	// python is true for a Python file, and literals holds the names it gives a
-	// string literal (python_context.go).
-	python   bool
-	literals map[string]bool
+	// python is true for a Python file. literals holds the names it gives a
+	// string literal and bindings the other ways it binds names
+	// (python_context.go, python_bindings.go). pythonLine is the last line
+	// read, openURL the line of a URL whose literal the next line may continue,
+	// and continued the lines of those that something did.
+	python     bool
+	literals   map[string]bool
+	bindings   pythonBindings
+	pythonLine int
+	openURL    int
+	continued  map[int]bool
 	// docFile is true when the file is documentation (models.IsDocPath): the
 	// only files whose findings are examined for offline provability (RC-10b).
 	docFile bool
@@ -1038,14 +1045,14 @@ func scanReader(ctx context.Context, name, rel string, r io.Reader) ([]emitted, 
 		if seg.lineno == 1 && seg.first && strings.HasPrefix(strings.TrimPrefix(seg.text, "\ufeff"), "#!") {
 			script = true
 		}
-		ls.notePythonLiterals(seg.text)
+		ls.notePythonLine(seg)
 		ls.scan(seg)
 		if len(ls.out) >= maxFindingsPerFile {
 			return errTooManyFindings
 		}
 		return nil
 	})
-	ls.out = ls.dropPythonFields()
+	ls.out = ls.dropPythonFields(err == nil)
 	if script {
 		for i := range ls.out {
 			ls.out[i].ev.NotDocumentation = true
@@ -1108,11 +1115,14 @@ func (ls *lineScanner) scan(seg segment) {
 			}
 			match := line[sub[0]:sub[1]]
 			vStart, vEnd, hasValue := secretValueSpan(pat, line, sub)
-			pythonField := ""
+			var python *pythonDrop
 			if hasValue {
 				var skip bool
-				if skip, pythonField = pythonNonCredential(rel, pat.id, ix, sub, vStart, vEnd, seg.first); skip && pythonField == "" {
+				if skip, python = pythonNonCredential(rel, pat.id, ix, sub, vStart, vEnd, seg.first); skip && python == nil {
 					continue
+				}
+				if python != nil {
+					ls.notePythonDrop(python, lineno, line)
 				}
 			}
 			// B1/B2: drop matches that are references-not-credentials
@@ -1160,7 +1170,7 @@ func (ls *lineScanner) scan(seg segment) {
 			}
 			lineRef := fmt.Sprintf("%s:%d", rel, lineno)
 			lineCopy := lineRef
-			ls.out = append(ls.out, emitted{markers: markers, pythonField: pythonField, ev: evidence.Evidence{
+			ls.out = append(ls.out, emitted{markers: markers, python: python, ev: evidence.Evidence{
 				ID:         "SEC-" + pat.id,
 				RuleID:     "secrets/" + pat.id, // v0.22 native provenance
 				Title:      pat.title,

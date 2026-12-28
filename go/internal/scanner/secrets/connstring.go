@@ -84,9 +84,11 @@ func connectionStringSpans(line string, sub []int) [][2]int {
 
 // queryCredentialRE matches a credential in the query of a URL: a property
 // named for one (sslpassword=), or one inside a property's value
-// (authMechanismProperties=AWS_SESSION_TOKEN:...). A path to a key file
-// (sslkey=) is not a credential. The match ends where the value starts.
-var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,][\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)[=:]`)
+// (authMechanismProperties=AWS_SESSION_TOKEN:...). pass and auth name one as a
+// whole word (pass=, db_pass=, x-auth=), not as the end of another (bypass=,
+// oauth=) or the start of one (authSource=). A path to a key file (sslkey=) is
+// not a credential. The match ends where the value starts.
+var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,](?:[\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)|(?:[\w.\-]*[_.\-])?(?:pass|auth))[=:]`)
 
 // connectionQuerySpans returns the credentials in the query of a userinfo URL
 // (?sslpassword=VALUE). They are part of the match, and were published in full.
