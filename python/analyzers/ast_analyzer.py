@@ -6466,12 +6466,47 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
     #   2. prompt-assembly via a *prompt*/messages/system variable assigned a
     #      tainted f-string/concat (handled in visit_Assign → recorded so the
     #      var resolves to its tainted value when it reaches a call here).
-    _LLM_CALL_ATTRS = frozenset(
-        {"create", "chat", "generate", "invoke", "complete", "completion"}
+    # generate and complete are also ordinary domain operations. A data
+    # dependency alone doesn't establish that a prompt exists.
+    _LLM_CONTEXT = re.compile(
+        r"(?:^|[._])(?:ai|llm|model|chat|client|gateway|openai|anthropic|ollama|"
+        r"gemini|gpt|claude|bedrock|cohere|mistral|vertexai|langchain|prompt|messages?"
+        r"|completions?|(?:ai|chat|llm|model)(?:request|client|gateway|service))(?:[._]|$)",
+        re.IGNORECASE,
     )
     _LLM_PROMPT_KWARGS = frozenset(
         {"messages", "prompt", "input", "text", "content", "system"}
     )
+    # Options only a model call takes: evidence of a prompt on their own.
+    _LLM_OPTION_KWARGS = frozenset(
+        {
+            "model",
+            "max_tokens",
+            "max_new_tokens",
+            "max_completion_tokens",
+            "max_output_tokens",
+            "temperature",
+            "top_p",
+            "do_sample",
+            "system_prompt",
+        }
+    )
+    # Options a model call takes and other calls do too: evidence of nothing,
+    # so they neither make a call a prompt nor stop it from being one.
+    _LLM_NEUTRAL_KWARGS = frozenset({"stream", "stop", "max_length", "top_k"})
+    # The seams of a name written in CamelCase: `ChatOpenAI` is Chat, Open, AI.
+    _CAMEL_SEAM = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+    def _names_model(self, name: str) -> bool:
+        """True if a name says a model is involved, in whichever case it is
+        written: `llm_client`, `chatModel`, `ChatOpenAI`."""
+        return bool(
+            name
+            and (
+                self._LLM_CONTEXT.search(name)
+                or self._LLM_CONTEXT.search(self._CAMEL_SEAM.sub("_", name))
+            )
+        )
 
     def _is_llm_prompt_sink(self, node: ast.Call) -> bool:
         """True if `node` is an LLM chat/completion call (and a tainted prompt
@@ -6487,10 +6522,109 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             if isinstance(v, ast.Attribute) and v.attr in {"completions", "messages"}:
                 return self._llm_prompt_tainted_arg(node) is not None
             return False
-        # *.chat(...) / *.generate(...) / *.invoke(...) / *.complete(...)
+        if attr in {"generate", "complete"} and not self._has_prompt_context(node):
+            return False
         if attr in {"chat", "generate", "invoke", "complete", "completion"}:
             return self._llm_prompt_tainted_arg(node) is not None
         return False
+
+    def _has_prompt_context(self, node: ast.Call) -> bool:
+        """Distinguish domain factories and multi-argument operations from
+        prompt calls. Keep an opaque adapter's single positional call.
+        """
+        if any(
+            kw.arg in self._LLM_PROMPT_KWARGS or kw.arg in self._LLM_OPTION_KWARGS
+            for kw in node.keywords
+        ):
+            return True
+        if not isinstance(node.func, ast.Attribute) or not node.args:
+            return False
+        receiver = node.func.value
+        if self._names_model(_dotted(receiver)) or self._names_model(
+            self._import_origin(receiver)
+        ):
+            return True
+        # Include named prompt objects and structured chat requests passed
+        # positionally, including through a local assignment.
+        arg = node.args[0]
+        for expr in (
+            arg,
+            self._resolve_binding(arg),
+            receiver,
+            self._resolve_binding(receiver),
+        ):
+            if expr is None:
+                continue
+            if self._assembles_text(expr):
+                return True
+            for part in ast.walk(expr):
+                # A name imported from a model library says so too, whatever
+                # the file calls it.
+                if isinstance(part, ast.Name) and (
+                    self._names_model(part.id)
+                    or self._names_model(self._import_origin(part))
+                ):
+                    return True
+                if isinstance(part, ast.Attribute) and self._names_model(part.attr):
+                    return True
+                if isinstance(part, ast.Constant) and part.value in (
+                    "role",
+                    "messages",
+                    "prompt",
+                    "system",
+                    "content",
+                ):
+                    return True
+        # `**options` names nothing, so it is neutral as well. `Bundle` is a
+        # class; `BOT`, all in capitals, is a module-level instance.
+        name = _terminal_name(receiver)
+        return (
+            len(node.args) == 1
+            and all(
+                kw.arg is None or kw.arg in self._LLM_NEUTRAL_KWARGS
+                for kw in node.keywords
+            )
+            and not (name[:1].isupper() and not name.isupper())
+        )
+
+    def _assembles_text(self, expr: ast.AST) -> bool:
+        """True if `expr` builds a string around a literal, or around a name
+        bound to one: an f-string, `+`, `%`, `.format()` or a `.join()` of a
+        list that holds one. `a + b` on two other names may be arithmetic."""
+        if isinstance(expr, ast.JoinedStr):
+            return True
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Mod):
+            return self._is_text_literal(expr.left)
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+            # `a + "x" + b` nests to the left; walk it without recursing, so a
+            # concatenation of any length is safe to read.
+            while isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+                if self._is_text_literal(expr.right):
+                    return True
+                expr = expr.left
+            return self._is_text_literal(expr)
+        if (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Attribute)
+            and expr.func.attr == "format"
+        ):
+            return self._is_text_literal(expr.func.value)
+        if (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Attribute)
+            and expr.func.attr == "join"
+            and len(expr.args) == 1
+            and isinstance(expr.args[0], (ast.List, ast.Tuple))
+        ):
+            return any(self._is_text_literal(part) for part in expr.args[0].elts)
+        return False
+
+    def _is_text_literal(self, expr: ast.AST | None) -> bool:
+        if isinstance(expr, ast.Name):
+            expr = self._resolve_binding(expr)
+        return isinstance(expr, ast.JoinedStr) or (
+            isinstance(expr, ast.Constant) and isinstance(expr.value, str)
+        )
 
     def _llm_sink_name(self, node: ast.Call) -> str:
         f = node.func
@@ -6640,6 +6774,10 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             first_arg = first_arg.value
         if isinstance(first_arg, ast.Constant):
             return False
+        if isinstance(first_arg, ast.JoinedStr) and self._migration_table_sql(
+            node, first_arg
+        ):
+            return False
         if isinstance(first_arg, ast.Call) and self._is_psycopg_sql_composable(
             first_arg
         ):
@@ -6649,6 +6787,10 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         # Name / Subscript / Attribute lookup in scope chain — innermost wins.
         if isinstance(first_arg, (ast.Name, ast.Subscript, ast.Attribute)):
             assigned = self._resolve_binding(first_arg)
+            if isinstance(first_arg, ast.Name) and self._literal_query_iteration(
+                assigned, first_arg
+            ):
+                return False
             if assigned is not None and isinstance(
                 assigned, (ast.BinOp, ast.JoinedStr, ast.Call)
             ):
@@ -6662,6 +6804,151 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 ):
                     return not self._sql_expr_is_constant(caller_arg)
         return False
+
+    def _migration_table_sql(self, call: ast.Call, sql: ast.JoinedStr) -> bool:
+        """Django migrations interpolate quoted model metadata into DDL.
+
+        Require a static model lookup and the same schema editor for both
+        quote_name and execute. Quoting arbitrary input is not equivalent.
+        """
+        if not self._func_stack or not isinstance(call.func, ast.Attribute):
+            return False
+        func = self._func_stack[-1]
+        if (
+            ("django.db", "migrations") not in self._from_imports.values()
+            or not {"apps", "schema_editor"} <= _param_names(func)
+            or _dotted(call.func) != "schema_editor.execute"
+            or _stores_of(func, "apps")
+            or _stores_of(func, "schema_editor")
+        ):
+            return False
+        for part in sql.values:
+            if isinstance(part, ast.Constant):
+                continue
+            if (
+                not isinstance(part, ast.FormattedValue)
+                or part.format_spec is not None
+                or part.conversion != -1
+                or not isinstance(part.value, ast.Name)
+                or part.value.id in _param_names(func)
+                or len(_stores_of(func, part.value.id)) != 1
+            ):
+                return False
+            quoted = self._resolve_binding(part.value)
+            if not (
+                isinstance(quoted, ast.Call)
+                and _dotted(quoted.func) == "schema_editor.quote_name"
+                and len(quoted.args) == 1
+                and not quoted.keywords
+                and isinstance(quoted.args[0], ast.Attribute)
+                and quoted.args[0].attr == "db_table"
+                and isinstance(quoted.args[0].value, ast.Attribute)
+                and quoted.args[0].value.attr == "_meta"
+                and isinstance(quoted.args[0].value.value, ast.Name)
+            ):
+                return False
+            name = quoted.args[0].value.value.id
+            model = self._sole_top_level_assign(func, name)
+            if not (
+                model
+                and self._model_only_read(func, name)
+                and model.lineno < quoted.lineno
+                and isinstance(model.value, ast.Call)
+                and _dotted(model.value.func) == "apps.get_model"
+                and len(model.value.args) == 2
+                and not model.value.keywords
+                and all(
+                    isinstance(a, ast.Constant) and isinstance(a.value, str)
+                    for a in model.value.args
+                )
+            ):
+                return False
+        return True
+
+    def _model_only_read(self, func: ast.AST, model: str) -> bool:
+        """True if `func` only reads the model `model` and model metadata.
+
+        The table name is whatever `_meta.db_table` holds when it is quoted,
+        so the function must not be able to change it: no write through the
+        model or through any `_meta`, no `_meta` handed to a call or to
+        another name, and the model handed only to a call that does not read
+        or write attributes by name. What a called function does is out of
+        sight, as it is for `apps`. Order is not considered."""
+        for node in (n for stmt in func.body for n in ast.walk(stmt)):
+            user = self._parent_of(node)
+            read = (
+                isinstance(user, ast.Attribute)
+                and isinstance(user.ctx, ast.Load)
+                and not (user.attr.startswith("__") and user.attr.endswith("__"))
+            )
+            if isinstance(node, ast.Attribute) and node.attr == "_meta":
+                if not (read and isinstance(node.ctx, ast.Load)):
+                    return False
+            elif (
+                isinstance(node, ast.Name)
+                and node.id == model
+                and isinstance(node.ctx, ast.Load)
+                and not read
+            ):
+                call = self._parent_of(user) if isinstance(user, ast.keyword) else user
+                if not isinstance(call, ast.Call) or (
+                    call.func is not node
+                    and _terminal_name(call.func) in self._ATTRIBUTE_BY_NAME
+                ):
+                    return False
+        return True
+
+    _ATTRIBUTE_BY_NAME = frozenset(
+        {"setattr", "delattr", "getattr", "vars", "__setattr__", "__delattr__"}
+    )
+
+    def _literal_query_iteration(self, expr: ast.AST | None, query: ast.Name) -> bool:
+        """A loop over a private literal dict of queries, with no other uses.
+
+        A second reference might mutate the dictionary or pass it to a
+        helper. Do not infer anything from just the method name 'items'.
+        """
+        if not (
+            self._func_stack
+            and isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Attribute)
+            and expr.func.attr == "items"
+            and not expr.args
+            and not expr.keywords
+            and isinstance(expr.func.value, ast.Name)
+        ):
+            return False
+        ref = expr.func.value
+        func = self._func_stack[-1]
+        loop = self._parent_of(expr)
+        if (
+            not isinstance(loop, ast.For)
+            or loop.iter is not expr
+            or not isinstance(loop.target, ast.Tuple)
+            or len(loop.target.elts) != 2
+            or not isinstance(loop.target.elts[1], ast.Name)
+            or loop.target.elts[1].id != query.id
+            or _stores_of(func, query.id) != [loop.target.elts[1]]
+            or not any(query is n for stmt in loop.body for n in ast.walk(stmt))
+        ):
+            return False
+        stmt = self._sole_top_level_assign(func, ref.id)
+        if (
+            not stmt
+            or not isinstance(stmt.value, ast.Dict)
+            or stmt.lineno >= expr.lineno
+        ):
+            return False
+        if not all(
+            isinstance(item, ast.Constant) and isinstance(item.value, str)
+            for item in (*stmt.value.keys, *stmt.value.values)
+        ):
+            return False
+        return all(
+            n is ref or n is stmt.targets[0]
+            for n in ast.walk(func)
+            if isinstance(n, ast.Name) and n.id == ref.id
+        )
 
     def _sql_expr_is_constant(self, expr: ast.AST, _depth: int = 0) -> bool:
         """True if a string-building expression folds to a constant (no taint
@@ -7020,7 +7307,8 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         goes: `http(s)://host/` (`_literal_url_fixes_host`), or a same-origin
         path, `/` followed by a letter, digit or one of `?#.-_~%`. `"/"`
         alone is not (`"/" + "/evil.com"` is protocol-relative), nor is
-        `"/\\"`. Only a literal counts; a configured base may be `"/"`."""
+        `"/\\"`. For a Django-configured endpoint we require a literal query
+        separator followed only by a URL-encoded query."""
         if _depth >= _MAX_TAINT_HOPS:
             return False
         if isinstance(value, ast.Name):
@@ -7033,6 +7321,26 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 lead = lead.left
         elif isinstance(value, ast.JoinedStr) and value.values:
             lead = value.values[0]
+            # A configured Django endpoint followed *only* by an encoded
+            # query. A configured base alone would not fix the destination.
+            if (
+                len(value.values) == 3
+                and isinstance(lead, ast.FormattedValue)
+                and lead.conversion == -1
+                and lead.format_spec is None
+                and isinstance(lead.value, ast.Attribute)
+                and self._callee_qualname(lead.value.value) == "django.conf.settings"
+                and lead.value.attr.isupper()
+                and lead.value.attr.endswith("_URL")
+                and isinstance(value.values[1], ast.Constant)
+                and value.values[1].value == "?"
+                and isinstance((query := value.values[2]), ast.FormattedValue)
+                and query.conversion == -1
+                and query.format_spec is None
+                and isinstance(query.value, ast.Call)
+                and self._callee_qualname(query.value.func) == "urllib.parse.urlencode"
+            ):
+                return True
         if not (isinstance(lead, ast.Constant) and isinstance(lead.value, str)):
             return False
         s = lead.value
@@ -7437,6 +7745,31 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         if url_idx >= len(node.args):
             return False
         first = node.args[url_idx]
+        # Inspect inline urllib Request construction. A variable holding a
+        # Request may have been mutated, so do not unwrap it by name alone.
+        if (
+            isinstance(first, ast.Call)
+            and self._callee_qualname(first.func) == "urllib.request.Request"
+            and self._callee_qualname(node.func) == "urllib.request.urlopen"
+        ):
+            url = (
+                first.args[0]
+                if first.args
+                else next((kw.value for kw in first.keywords if kw.arg == "url"), None)
+            )
+            if isinstance(url, ast.Constant) and isinstance(url.value, str):
+                return False
+            # Trust literal hosts only, never an attribute named 'url' or
+            # a variable that happens to be written in capitals.
+            while isinstance(url, ast.BinOp) and isinstance(url.op, ast.Add):
+                url = url.left
+            if isinstance(url, ast.JoinedStr) and url.values:
+                url = url.values[0]
+            return not (
+                isinstance(url, ast.Constant)
+                and isinstance(url.value, str)
+                and self._literal_url_fixes_host(url.value)
+            )
         # Constant string URL is fine — no user input involved.
         if isinstance(first, ast.Constant):
             return False

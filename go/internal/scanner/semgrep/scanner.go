@@ -66,6 +66,7 @@ import (
 	"github.com/Fendix-app/Fendix/go/internal/evidence"
 	"github.com/Fendix-app/Fendix/go/internal/gitdiff"
 	"github.com/Fendix-app/Fendix/go/internal/models"
+	"github.com/Fendix-app/Fendix/go/internal/scanner/secrets"
 	"github.com/Fendix-app/Fendix/go/internal/scope"
 )
 
@@ -1717,6 +1718,11 @@ func mapResult(r *semgrepResult, absRoot string) (evidence.Evidence, bool) {
 	}
 
 	ruleID := normalizeCheckID(r.CheckID)
+	// The native scanner already distinguishes a fixture-shaped value
+	// from a credential in tests. Supply the same evidence to the decision
+	// layer for simple Python assignments. Retain the match and identity.
+	fixture := ruleID == "python-hardcoded-secret-assignment" &&
+		models.IsTestPath(endpoint) && secrets.IsPythonFixtureAssignment(snippet)
 	id := "SEC-" + strings.ReplaceAll(strings.ReplaceAll(strings.ToUpper(ruleID), "-", "_"), ".", "_")
 
 	// What the rule captured, when semgrep sends it. Absent from OSS
@@ -1739,21 +1745,22 @@ func mapResult(r *semgrepResult, absRoot string) (evidence.Evidence, bool) {
 	}
 
 	ev := evidence.Evidence{
-		ID:         id,
-		Title:      title,
-		Severity:   resolveSeverity(r),
-		Source:     models.SourceWhitebox,
-		SourceTier: models.TierSemgrepShim,
-		Category:   resolveCategory(r),
-		Endpoint:   endpoint,
-		Evidence:   snippet,
-		Fix:        strings.TrimSpace(r.Extra.Message),
-		References: resolveCWE(r),
-		Confidence: resolveConfidence(r),
-		Line:       &endpointCopy,
-		RuleID:     ruleID,
-		Symbol:     symbol,
-		Sink:       sink,
+		ID:          id,
+		Title:       title,
+		Severity:    resolveSeverity(r),
+		Source:      models.SourceWhitebox,
+		SourceTier:  models.TierSemgrepShim,
+		Category:    resolveCategory(r),
+		Endpoint:    endpoint,
+		Evidence:    snippet,
+		Fix:         strings.TrimSpace(r.Extra.Message),
+		References:  resolveCWE(r),
+		Confidence:  resolveConfidence(r),
+		Line:        &endpointCopy,
+		RuleID:      ruleID,
+		Placeholder: fixture,
+		Symbol:      symbol,
+		Sink:        sink,
 	}
 
 	// A taint-mode rule's match, for a language that cleared its gate, is the

@@ -55,6 +55,13 @@ func oracleNeighbor(line string, vStart, vEnd int) bool {
 	return false
 }
 
+func oracleSpaceAt(line string, from int) int {
+	if i := strings.IndexAny(line[from:], " \t\n\f\r"); i >= 0 {
+		return from + i
+	}
+	return len(line)
+}
+
 func oracleSecretIdentifier(line string, valueStart int, hasValue bool) string {
 	if !hasValue || valueStart <= 0 || valueStart > len(line) {
 		return ""
@@ -104,6 +111,9 @@ func TestLineIndexAnswersLikeThePrefixScans(t *testing.T) {
 			}
 			if got, want := secretIdentifierIx(ix, cut, true), oracleSecretIdentifier(line, cut, true); got != want {
 				t.Fatalf("secretIdentifier at %d = %q, prefix scan %q\nline: %q", cut, got, want, line)
+			}
+			if got, want := ix.spaceAt(cut), oracleSpaceAt(line, cut); got != want {
+				t.Fatalf("spaceAt(%d) = %d, scan %d\nline: %q", cut, got, want, line)
 			}
 			start := r.Intn(len(line) + 1)
 			end := start + r.Intn(len(line)-start+1)

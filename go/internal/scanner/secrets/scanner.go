@@ -126,6 +126,11 @@ type pattern struct {
 	// password property later in the same URL; see connectionStringSpans).
 	// It never changes what matches, only what is redacted.
 	valueSpans func(line string, sub []int) [][2]int
+	// furtherSpans, when set, returns credential spans of a match that only
+	// the redaction needs and that depend on the string literals of the
+	// window (connectionQuerySpans). Like valueSpans it never changes what
+	// matches.
+	furtherSpans func(ix *lineIndex, sub []int) [][2]int
 	// lineAnchored marks a pattern whose regex is anchored to the start of the
 	// line (^). On a line longer than a window only the first window starts
 	// at the line start, so the later windows skip it.
@@ -325,10 +330,11 @@ var patterns = []pattern{
 		// contain. Redaction therefore does not use the capture's end:
 		// connectionStringSpans extends it to the end of the password
 		// property (R-013), so no part of the password reaches evidence.
-		regex:      regexp.MustCompile(`(?i)(?:mongodb|postgresql|postgres|mysql|mssql|redis|sqlite)://[^:@\s]+:([^@\s]+)@[^\s"']+|jdbc:[a-z0-9]+:(?://)?[^\s"'?;]+[?;][^\s"']*?\bpassword=([^&;\s"'$][^&;\s"']*)`),
-		severity:   models.SeverityHigh,
-		cwe:        "CWE-214",
-		valueSpans: connectionStringSpans,
+		regex:        regexp.MustCompile(`(?i)(?:mongodb|postgresql|postgres|mysql|mssql|redis|sqlite)://[^:@\s]+:([^@\s]+)@[^\s"']+|jdbc:[a-z0-9]+:(?://)?[^\s"'?;]+[?;][^\s"']*?\bpassword=([^&;\s"'$][^&;\s"']*)`),
+		severity:     models.SeverityHigh,
+		cwe:          "CWE-214",
+		valueSpans:   connectionStringSpans,
+		furtherSpans: connectionQuerySpans,
 	},
 	{
 		id:    "GITHUB_TOKEN",
@@ -548,6 +554,9 @@ func NoteRefusedSymlink(cov *scope.Coverage, absRoot, path string, reads func(ba
 type emitted struct {
 	ev      evidence.Evidence
 	markers []string
+	// python is set on a database URL in a Python file that holds no
+	// credential of its own (see dropPythonFields).
+	python *pythonDrop
 }
 
 // scanTree is the body of ScanWithAllowlist: it walks codePath (or reads the
@@ -989,6 +998,17 @@ type lineScanner struct {
 	// credential still redacts it (carry.go).
 	carry     []carriedSpan
 	carryLine int
+	// python is true for a Python file. literals holds the names it gives a
+	// string literal and bindings the other ways it binds names
+	// (python_context.go, python_bindings.go). pythonLine is the last line
+	// read, openURL the line of a URL whose literal the next line may continue,
+	// and continued the lines of those that something did.
+	python     bool
+	literals   map[string]bool
+	bindings   pythonBindings
+	pythonLine int
+	openURL    int
+	continued  map[int]bool
 	// docFile is true when the file is documentation (models.IsDocPath): the
 	// only files whose findings are examined for offline provability (RC-10b).
 	docFile bool
@@ -1010,7 +1030,7 @@ func scanReader(ctx context.Context, name, rel string, r io.Reader) ([]emitted, 
 	// pattern for the CURRENT line. Reused across lines, and shared by the
 	// redaction pre-pass and the emit loop so each regex runs exactly once
 	// per line rather than once per consumer.
-	ls := &lineScanner{active: active, matches: make([][][]int, len(active)), rel: rel, docFile: models.IsDocPath(rel)}
+	ls := &lineScanner{active: active, matches: make([][][]int, len(active)), rel: rel, python: strings.HasSuffix(rel, ".py"), docFile: models.IsDocPath(rel)}
 	n := 0
 	script := false
 	err := streamLines(r, func(seg segment) error {
@@ -1025,12 +1045,14 @@ func scanReader(ctx context.Context, name, rel string, r io.Reader) ([]emitted, 
 		if seg.lineno == 1 && seg.first && strings.HasPrefix(strings.TrimPrefix(seg.text, "\ufeff"), "#!") {
 			script = true
 		}
+		ls.notePythonLine(seg)
 		ls.scan(seg)
 		if len(ls.out) >= maxFindingsPerFile {
 			return errTooManyFindings
 		}
 		return nil
 	})
+	ls.out = ls.dropPythonFields(err == nil)
 	if script {
 		for i := range ls.out {
 			ls.out[i].ev.NotDocumentation = true
@@ -1076,7 +1098,7 @@ func (ls *lineScanner) scan(seg segment) {
 	// reach an evidence.Evidence is `redacted`.
 	// One index per window: the per-match lookups below are answered from it.
 	ix := newLineIndex(line)
-	spans := lineSecretSpans(line, active, matches, carriedIn...)
+	spans := lineSecretSpans(ix, active, matches, carriedIn...)
 	redacted, newSpans := redactSpans(line, spans)
 	ls.updateCarry(seg, line, carriedIn, spans, restOfLineEnd(line, active, matches))
 
@@ -1093,6 +1115,16 @@ func (ls *lineScanner) scan(seg segment) {
 			}
 			match := line[sub[0]:sub[1]]
 			vStart, vEnd, hasValue := secretValueSpan(pat, line, sub)
+			var python *pythonDrop
+			if hasValue {
+				var skip bool
+				if skip, python = pythonNonCredential(rel, pat.id, ix, sub, vStart, vEnd, seg.first); skip && python == nil {
+					continue
+				}
+				if python != nil {
+					ls.notePythonDrop(python, lineno, line)
+				}
+			}
 			// B1/B2: drop matches that are references-not-credentials
 			// (an ARN / Secrets-Manager lookup key) or well-known
 			// placeholders (YOUR_TOKEN_HERE, example keys, changeme…).
@@ -1138,7 +1170,7 @@ func (ls *lineScanner) scan(seg segment) {
 			}
 			lineRef := fmt.Sprintf("%s:%d", rel, lineno)
 			lineCopy := lineRef
-			ls.out = append(ls.out, emitted{markers: markers, ev: evidence.Evidence{
+			ls.out = append(ls.out, emitted{markers: markers, python: python, ev: evidence.Evidence{
 				ID:         "SEC-" + pat.id,
 				RuleID:     "secrets/" + pat.id, // v0.22 native provenance
 				Title:      pat.title,
