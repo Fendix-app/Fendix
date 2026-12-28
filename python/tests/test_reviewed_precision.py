@@ -84,18 +84,74 @@ def test_prompt_text_is_recognised_however_it_is_built(
         ("assistant.complete(data, stop=['x'])", True),
         ("generator.generate(data, max_new_tokens=100)", True),
         ("generator.generate(data, config, max_new_tokens=100)", True),
+        ("engine.generate(data, max_completion_tokens=64)", True),
+        ("engine.complete(data, top_k=40)", True),
+        ("engine.generate(data, max_length=64)", True),
+        ("engine.generate(data, **options)", True),
+        ("engine.generate(data, config, max_completion_tokens=64)", True),
+        ("engine.generate(data, config, max_output_tokens=64)", True),
+        ("engine.generate(data, config, top_p=0.9)", True),
+        ("engine.generate(data, config, do_sample=True)", True),
         # stream and stop are ordinary words: they do not hide a prompt, and
         # they do not turn a domain operation into one.
         ("Bundle.generate(data, stream=True)", False),
         ("schedule.generate(data, user, stop=5)", False),
         ("schedule.generate(data, days=5, stream=True)", False),
+        ("schedule.generate(data, user, max_length=5)", False),
+        ("schedule.generate(data, user, top_k=5)", False),
+        ("schedule.generate(data, user, **options)", False),
+        ("Bundle.generate(data, **options)", False),
     ],
 )
 def test_generation_options_do_not_hide_a_prompt(tmp_path, call, expected):
     src = (
         "from flask import request\n"
-        "def handle(user, config):\n"
+        "def handle(user, config, options):\n"
         "    data = request.args.get('query')\n"
+        f"    return {call}\n"
+    )
+    assert ("SEC-PY_LLM_PROMPT_INJECTION" in analyze(tmp_path, src)) == expected
+
+
+@pytest.mark.parametrize(
+    ("setup", "call", "expected"),
+    [
+        # A model named in CamelCase, called directly or through a local.
+        ("", "ChatOpenAI().generate(data, tools)", True),
+        ("chain = LLMChain()", "chain.generate(data, tools)", True),
+        ("engine = AsyncOpenAI()", "engine.complete(data, 100)", True),
+        ("", "service.chatModel.generate(data, tools)", True),
+        ("engine = OpenAIAdapter()", "engine.generate(data, tools)", True),
+        # A class the file imports from a model library, whatever it is called.
+        ("engine = Engine()", "engine.generate(data, tools)", True),
+        # A module-level instance in capitals is not a class.
+        ("", "BOT.complete(data)", True),
+        ("", "GENERATOR.generate(data)", True),
+        # Text joined around a literal is a prompt.
+        ("text = '\\n'.join(['Answer the question', data])", "bot.complete(text, user)", True),
+        # None of these says a model is involved.
+        ("", "InvoiceBuilder.generate(data, user)", False),
+        ("", "Bundle.complete(data)", False),
+        ("", "REPORTS.generate(data, user)", False),
+        ("engine = Renderer()", "engine.generate(data, tools)", False),
+        ("text = separator.join([data, user])", "bot.complete(text, user)", False),
+    ],
+)
+def test_model_named_in_camel_case_or_capitals(tmp_path, setup, call, expected):
+    src = (
+        "from flask import request\n"
+        "from langchain_openai import ChatOpenAI\n"
+        "from langchain.chains import LLMChain\n"
+        "from openai import AsyncOpenAI\n"
+        "from vendor.llm_runtime import Engine\n"
+        "from reports.pdf import Renderer\n"
+        "from app.adapters import OpenAIAdapter\n"
+        "BOT = build()\n"
+        "GENERATOR = build()\n"
+        "REPORTS = build()\n"
+        "def handle(user, tools, service, separator):\n"
+        "    data = request.args.get('query')\n"
+        f"    {setup or 'pass'}\n"
         f"    return {call}\n"
     )
     assert ("SEC-PY_LLM_PROMPT_INJECTION" in analyze(tmp_path, src)) == expected

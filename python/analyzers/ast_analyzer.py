@@ -6479,11 +6479,34 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
     )
     # Options only a model call takes: evidence of a prompt on their own.
     _LLM_OPTION_KWARGS = frozenset(
-        {"model", "max_tokens", "max_new_tokens", "temperature", "system_prompt"}
+        {
+            "model",
+            "max_tokens",
+            "max_new_tokens",
+            "max_completion_tokens",
+            "max_output_tokens",
+            "temperature",
+            "top_p",
+            "do_sample",
+            "system_prompt",
+        }
     )
     # Options a model call takes and other calls do too: evidence of nothing,
     # so they neither make a call a prompt nor stop it from being one.
-    _LLM_NEUTRAL_KWARGS = frozenset({"stream", "stop"})
+    _LLM_NEUTRAL_KWARGS = frozenset({"stream", "stop", "max_length", "top_k"})
+    # The seams of a name written in CamelCase: `ChatOpenAI` is Chat, Open, AI.
+    _CAMEL_SEAM = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+    def _names_model(self, name: str) -> bool:
+        """True if a name says a model is involved, in whichever case it is
+        written: `llm_client`, `chatModel`, `ChatOpenAI`."""
+        return bool(
+            name
+            and (
+                self._LLM_CONTEXT.search(name)
+                or self._LLM_CONTEXT.search(self._CAMEL_SEAM.sub("_", name))
+            )
+        )
 
     def _is_llm_prompt_sink(self, node: ast.Call) -> bool:
         """True if `node` is an LLM chat/completion call (and a tainted prompt
@@ -6517,7 +6540,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         if not isinstance(node.func, ast.Attribute) or not node.args:
             return False
         receiver = node.func.value
-        if self._LLM_CONTEXT.search(_dotted(receiver)) or self._LLM_CONTEXT.search(
+        if self._names_model(_dotted(receiver)) or self._names_model(
             self._import_origin(receiver)
         ):
             return True
@@ -6535,11 +6558,14 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             if self._assembles_text(expr):
                 return True
             for part in ast.walk(expr):
-                if isinstance(part, ast.Name) and self._LLM_CONTEXT.search(part.id):
-                    return True
-                if isinstance(part, ast.Attribute) and self._LLM_CONTEXT.search(
-                    part.attr
+                # A name imported from a model library says so too, whatever
+                # the file calls it.
+                if isinstance(part, ast.Name) and (
+                    self._names_model(part.id)
+                    or self._names_model(self._import_origin(part))
                 ):
+                    return True
+                if isinstance(part, ast.Attribute) and self._names_model(part.attr):
                     return True
                 if isinstance(part, ast.Constant) and part.value in (
                     "role",
@@ -6549,16 +6575,22 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                     "content",
                 ):
                     return True
+        # `**options` names nothing, so it is neutral as well. `Bundle` is a
+        # class; `BOT`, all in capitals, is a module-level instance.
+        name = _terminal_name(receiver)
         return (
             len(node.args) == 1
-            and all(kw.arg in self._LLM_NEUTRAL_KWARGS for kw in node.keywords)
-            and not _terminal_name(receiver)[:1].isupper()
+            and all(
+                kw.arg is None or kw.arg in self._LLM_NEUTRAL_KWARGS
+                for kw in node.keywords
+            )
+            and not (name[:1].isupper() and not name.isupper())
         )
 
     def _assembles_text(self, expr: ast.AST) -> bool:
         """True if `expr` builds a string around a literal, or around a name
-        bound to one: an f-string, `+`, `%` or `.format()`. `a + b` on two
-        other names may be arithmetic."""
+        bound to one: an f-string, `+`, `%`, `.format()` or a `.join()` of a
+        list that holds one. `a + b` on two other names may be arithmetic."""
         if isinstance(expr, ast.JoinedStr):
             return True
         if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Mod):
@@ -6577,6 +6609,14 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             and expr.func.attr == "format"
         ):
             return self._is_text_literal(expr.func.value)
+        if (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Attribute)
+            and expr.func.attr == "join"
+            and len(expr.args) == 1
+            and isinstance(expr.args[0], (ast.List, ast.Tuple))
+        ):
+            return any(self._is_text_literal(part) for part in expr.args[0].elts)
         return False
 
     def _is_text_literal(self, expr: ast.AST | None) -> bool:
