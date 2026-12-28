@@ -86,12 +86,13 @@ func connectionStringSpans(line string, sub []int) [][2]int {
 // queryCredentialRE matches a credential in the query of a URL: a property
 // named for one (sslpassword=), or one inside a property's value
 // (authMechanismProperties=AWS_SESSION_TOKEN:...). A path to a key file
-// (sslkey=) is not a credential.
-var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,][\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)[=:]([^&;\s]+)`)
+// (sslkey=) is not a credential. The match ends where the value starts.
+var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,][\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)[=:]`)
 
 // queryCredentialSpans returns the credentials in the query of the URL whose
 // userinfo password ends at end. The URL ends at whitespace or at the closing
-// quote of the literal it sits in.
+// quote of the literal it sits in. A value ends there or at a & or ; that starts
+// another property; any other & or ; is part of the credential.
 func queryCredentialSpans(line string, end int) [][2]int {
 	stop := len(line)
 	if quote := literalQuote(line, end); quote != 0 {
@@ -106,8 +107,19 @@ func queryCredentialSpans(line string, end int) [][2]int {
 	}
 	query += end
 	var spans [][2]int
-	for _, m := range queryCredentialRE.FindAllStringSubmatchIndex(line[query:stop], -1) {
-		spans = append(spans, [2]int{query + m[2], query + m[3]})
+	for pos := query; pos < stop; {
+		m := queryCredentialRE.FindStringIndex(line[pos:stop])
+		if m == nil {
+			break
+		}
+		start := pos + m[1]
+		pos = start
+		for pos < stop && !(strings.IndexByte("&;", line[pos]) >= 0 && startsProperty(line, pos)) {
+			pos++
+		}
+		if pos > start {
+			spans = append(spans, [2]int{start, pos})
+		}
 	}
 	return spans
 }

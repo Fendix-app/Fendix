@@ -79,6 +79,15 @@ func TestPythonDatabaseURLFieldKeepsLiteralCredentials(t *testing.T) {
 		{"assigned after", "def build():\n    " + url + "\"\n\npassword = '" + sample + "'\n", 1},
 		{"annotated", "password: str = \"" + sample + "\"\n" + url + "\"\n", 1},
 		{"parameter default", "def build(host, password=\"" + sample + "\"):\n    " + url + "\"\n", 1},
+		{"parameter after an annotated one", "def build(host: str, password=\"" + sample + "\"):\n    " + url + "\"\n", 1},
+		{"annotated parameters", "def build(host: str, password: str = \"" + sample + "\"):\n    " + url + "\"\n", 1},
+		{"generic annotation", "password: Annotated[Optional[str], 'db'] = \"" + sample + "\"\n" + url + "\"\n", 1},
+		{"union annotation", "password: str | None = \"" + sample + "\"\n" + url + "\"\n", 1},
+		{"one-line branch", "if debug: password = \"" + sample + "\"\n" + url + "\"\n", 1},
+		{"chained", "password = fallback = \"" + sample + "\"\n" + url + "\"\n", 1},
+		{"unpacked", "password, user = \"" + sample + "\", \"app\"\n" + url + "\"\n", 1},
+		{"chained with an attribute", "password = self.password = \"" + sample + "\"\n" + url + "\"\n", 1},
+		{"unpacked second", "user, password = load(), \"" + sample + "\"\n" + url + "\"\n", 1},
 		{"mapping entry", "env = {'DATABASE_PASSWORD': '" + sample + "'}\n" + lookup, 1},
 		{"mapping assignment", "env['DATABASE_PASSWORD'] = '" + sample + "'\n" + lookup, 1},
 
@@ -89,6 +98,11 @@ func TestPythonDatabaseURLFieldKeepsLiteralCredentials(t *testing.T) {
 		{"mapping entry for a variable", "errors = {'password': 'This field is required'}\n" + url + "\"\n", 0},
 		{"variable for a mapping entry", "DATABASE_PASSWORD = 'name of the setting'\n" + lookup, 0},
 		{"another name", "label_for_password = \"" + sample + "\"\n" + url + "\"\n", 0},
+		{"wrapped arguments before a literal one", "engine = build(\n    user, password, driver=\"" + sample + "\"\n)\n" + url + "\"\n", 0},
+		{"unpacked from a call", "user, password = load(client, \"prod\")\n" + url + "\"\n", 0},
+		{"unpacked from lookups", "user, password = cfg[\"user\"], cfg[\"password\"]\n" + url + "\"\n", 0},
+		{"tested on a one-line branch", "if password: driver = \"" + sample + "\"\n" + url + "\"\n", 0},
+		{"argument before a literal one", "engine = build(password, driver=\"" + sample + "\")\n" + url + "\"\n", 0},
 		{"attribute", "form.password = \"" + sample + "\"\n" + url + "\"\n", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,6 +148,20 @@ func TestConnectionStringQueryCredentialRedacted(t *testing.T) {
 	}
 	if keep := "@db.invalid/app?sslmode=require&sslpassword=["; !strings.Contains(ev, keep) {
 		t.Errorf("evidence lost %q: %s", keep, ev)
+	}
+
+	// A ; or & that starts no property is part of the credential, as in a JDBC
+	// password.
+	for _, tail := range []string{";rest-of-it", "&rest-of-it", ";rest-of-it&connect_timeout=10"} {
+		d := t.TempDir()
+		writeFile(t, d, "app.properties", "u=redis://a:"+first+"@h.invalid/?sslpassword="+second+tail+"\n")
+		got, err := Scan(context.Background(), d)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("got %d findings, %v; want 1", len(got), err)
+		}
+		if ev := got[0].Evidence; strings.Contains(ev, "rest-of-it") {
+			t.Errorf("part of the credential appears unredacted: %s", ev)
+		}
 	}
 
 	// Only the values are redacted: the property after one stays readable.

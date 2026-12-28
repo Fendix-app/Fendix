@@ -70,29 +70,85 @@ var pythonReplacementField = regexp.MustCompile(`\{[^{}]*\}`)
 // not read as a value of the variable password.
 const pythonItem = "[]"
 
-// pythonLiteralBinding matches a name given a non-empty string literal: an
-// assignment (annotated or not), a parameter default or keyword, an item
-// assignment (env['NAME'] = "..."), or a dict entry ('NAME': "..."). An
-// f-string is not a literal, and an attribute (form.NAME) is another name.
-var pythonLiteralBinding = regexp.MustCompile(
-	`(?:^|[^\w.])(?:([A-Za-z_]\w*)(?:\s*:\s*[A-Za-z_][\w.\[\], |]*)?\s*:?=|['"]([A-Za-z_]\w*)['"]\s*(?:\]\s*=|:))\s*\(?\s*(?:[bBrRuU]{1,2})?(?:"""[^"]|'''[^']|"[^"]|'[^'])`)
+// pythonLiteral matches the start of a non-empty string literal. An f-string is
+// not one.
+const pythonLiteral = `\(?\s*(?:[bBrRuU]{1,2})?(?:"""[^"]|'''[^']|"[^"]|'[^'])`
+
+// pythonTargetText is the text of one assignment target: a name, an attribute
+// or an item (os.environ['NAME']).
+const pythonTargetText = `[\w.\[\]'"]+`
+
+var (
+	// NAME = "...", a chain of targets (A = B = "..."), a parameter default, a
+	// keyword argument or a walrus.
+	pythonAssigned = regexp.MustCompile(
+		`(?:^|[^\w.\[\]'"])((?:` + pythonTargetText + `\s*=\s*)*` + pythonTargetText + `)\s*:?=\s*` + pythonLiteral)
+
+	// NAME: annotation = "...". A comma belongs to the annotation only inside
+	// brackets, so in (host: str, password="...") it is not host that is given
+	// the literal. A name after a keyword (if NAME: x = "...") is not annotated.
+	pythonAnnotated = regexp.MustCompile(
+		`(?:^|[(,:;])\s*([A-Za-z_]\w*)\s*:\s*` + pythonAnnotation + `(?:\s*\|\s*` + pythonAnnotation + `)*\s*=\s*` + pythonLiteral)
+
+	// NAME, OTHER = "...", "...". Which value goes to which name is not worked
+	// out: every name is recorded. A literal passed to a call (load(env, "prod"))
+	// is not a value, and the space before = tells the statement from a wrapped
+	// line of arguments (NAME, driver="...").
+	pythonUnpacked = regexp.MustCompile(
+		`^\s*\(?(` + pythonTargetText + `(?:\s*,\s*` + pythonTargetText + `)+)\)?\s+=\s*(?:(?:[^()]|\((?:[^()]|\([^()]*\))*\))*,\s*)?` + pythonLiteral)
+
+	// 'NAME': "..." in a mapping.
+	pythonEntry = regexp.MustCompile(`['"]([A-Za-z_]\w*)['"]\s*:\s*` + pythonLiteral)
+
+	// The name a target binds. An attribute (form.NAME) is another name.
+	pythonTarget = regexp.MustCompile(`^(?:([A-Za-z_]\w*)|.*\[['"]([A-Za-z_]\w*)['"]\])$`)
+)
+
+// pythonAnnotation is one member of a type annotation, with brackets up to three
+// deep, or a quoted one.
+const pythonAnnotation = `(?:[A-Za-z_][\w.]*(?:\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\])?|"[^"]*"|'[^']*')`
 
 // notePythonLiterals records the names one line gives a string literal. It errs
 // towards recording: a name of the same spelling in another scope keeps a
 // finding, never drops one.
 func (ls *lineScanner) notePythonLiterals(line string) {
-	if !ls.python || !strings.ContainsAny(line, `"'`) || !strings.ContainsAny(line, "=:") {
+	if !ls.python || !strings.ContainsAny(line, `"'`) {
 		return
 	}
-	for _, m := range pythonLiteralBinding.FindAllStringSubmatch(line, -1) {
+	note := func(name string) {
 		if ls.literals == nil {
 			ls.literals = map[string]bool{}
 		}
-		name := strings.Clone(m[1]) // a submatch would keep the whole line in memory
-		if m[2] != "" {
-			name = pythonItem + m[2]
+		ls.literals[strings.Clone(name)] = true // a submatch would keep the whole line in memory
+	}
+	noteTargets := func(targets, sep string) {
+		for _, t := range strings.Split(targets, sep) {
+			if m := pythonTarget.FindStringSubmatch(strings.TrimSpace(t)); m == nil {
+				continue
+			} else if m[2] != "" {
+				note(pythonItem + m[2])
+			} else {
+				note(m[1])
+			}
 		}
-		ls.literals[name] = true
+	}
+	if strings.Contains(line, "=") {
+		for _, m := range pythonAssigned.FindAllStringSubmatch(line, -1) {
+			noteTargets(m[1], "=")
+		}
+		if strings.Contains(line, ",") {
+			if m := pythonUnpacked.FindStringSubmatch(line); m != nil {
+				noteTargets(m[1], ",")
+			}
+		}
+	}
+	if strings.Contains(line, ":") {
+		for _, m := range pythonAnnotated.FindAllStringSubmatch(line, -1) {
+			note(m[1])
+		}
+		for _, m := range pythonEntry.FindAllStringSubmatch(line, -1) {
+			note(pythonItem + m[1])
+		}
 	}
 }
 
