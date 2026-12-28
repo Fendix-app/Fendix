@@ -6847,9 +6847,11 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 and isinstance(quoted.args[0].value.value, ast.Name)
             ):
                 return False
-            model = self._sole_top_level_assign(func, quoted.args[0].value.value.id)
+            name = quoted.args[0].value.value.id
+            model = self._sole_top_level_assign(func, name)
             if not (
                 model
+                and self._model_only_read(func, name)
                 and model.lineno < quoted.lineno
                 and isinstance(model.value, ast.Call)
                 and _dotted(model.value.func) == "apps.get_model"
@@ -6862,6 +6864,43 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             ):
                 return False
         return True
+
+    def _model_only_read(self, func: ast.AST, model: str) -> bool:
+        """True if `func` only reads the model `model` and model metadata.
+
+        The table name is whatever `_meta.db_table` holds when it is quoted,
+        so the function must not be able to change it: no write through the
+        model or through any `_meta`, no `_meta` handed to a call or to
+        another name, and the model handed only to a call that does not read
+        or write attributes by name. What a called function does is out of
+        sight, as it is for `apps`. Order is not considered."""
+        for node in (n for stmt in func.body for n in ast.walk(stmt)):
+            user = self._parent_of(node)
+            read = (
+                isinstance(user, ast.Attribute)
+                and isinstance(user.ctx, ast.Load)
+                and not (user.attr.startswith("__") and user.attr.endswith("__"))
+            )
+            if isinstance(node, ast.Attribute) and node.attr == "_meta":
+                if not (read and isinstance(node.ctx, ast.Load)):
+                    return False
+            elif (
+                isinstance(node, ast.Name)
+                and node.id == model
+                and isinstance(node.ctx, ast.Load)
+                and not read
+            ):
+                call = self._parent_of(user) if isinstance(user, ast.keyword) else user
+                if not isinstance(call, ast.Call) or (
+                    call.func is not node
+                    and _terminal_name(call.func) in self._ATTRIBUTE_BY_NAME
+                ):
+                    return False
+        return True
+
+    _ATTRIBUTE_BY_NAME = frozenset(
+        {"setattr", "delattr", "getattr", "vars", "__setattr__", "__delattr__"}
+    )
 
     def _literal_query_iteration(self, expr: ast.AST | None, query: ast.Name) -> bool:
         """A loop over a private literal dict of queries, with no other uses.

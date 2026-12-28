@@ -29,6 +29,8 @@ func TestMigrationTableSQLReportedByNeitherEngine(t *testing.T) {
 	for name, body := range map[string]string{
 		"quoted_model.py": head + "    table = schema_editor.quote_name(Item._meta.db_table)\n" + execute,
 		"quoted_input.py": head + "    table = schema_editor.quote_name(request.GET['name'])\n" + execute,
+		"renamed_model.py": head + "    Item._meta.db_table = request.GET['name']\n" +
+			"    table = schema_editor.quote_name(Item._meta.db_table)\n" + execute,
 	} {
 		if err := os.WriteFile(filepath.Join(tree, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
@@ -47,11 +49,30 @@ func TestMigrationTableSQLReportedByNeitherEngine(t *testing.T) {
 			return
 		}
 	}
-	by := injectionBySink(report)
-	if fs := by["quoted_model.py:7"]; len(fs) != 0 {
-		t.Errorf("quoted model table reported by %s (%s), want no finding", fs[0].RuleID, fs[0].Severity)
+	// One finding lists every call it covers, so count the calls.
+	reported := map[string][]string{}
+	for _, f := range report.Findings {
+		if f.Category != "injection" {
+			continue
+		}
+		sinks := []string{f.Endpoint}
+		if len(f.Occurrences) > 0 {
+			sinks = sinks[:0]
+			for _, o := range f.Occurrences {
+				sinks = append(sinks, o.Endpoint)
+			}
+		}
+		for _, sink := range sinks {
+			reported[sink] = append(reported[sink], f.RuleID+" ("+string(f.Severity)+")")
+		}
 	}
-	if fs := by["quoted_input.py:7"]; len(fs) != 1 {
-		t.Errorf("quoted request input reported %d times, want once", len(fs))
+	if by := reported["quoted_model.py:7"]; len(by) != 0 {
+		t.Errorf("quoted model table reported by %s, want no finding", by[0])
+	}
+	if by := reported["quoted_input.py:7"]; len(by) != 1 {
+		t.Errorf("quoted request input reported %d times, want once: %v", len(by), by)
+	}
+	if by := reported["renamed_model.py:8"]; len(by) != 1 {
+		t.Errorf("table name of a model renamed from request input reported %d times, want once: %v", len(by), by)
 	}
 }

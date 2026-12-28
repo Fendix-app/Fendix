@@ -243,6 +243,64 @@ def migrate(apps, schema_editor):
 
 
 @pytest.mark.parametrize(
+    "change",
+    [
+        "Item._meta.db_table = value",
+        "Item._meta.db_table += value",
+        "Item._meta = value",
+        "setattr(Item._meta, 'db_table', value)",
+        "vars(Item._meta)['db_table'] = value",
+        "Item._meta.__dict__['db_table'] = value",
+        "del Item._meta.db_table",
+        "setattr(Item, '_meta', value)",
+        "meta = Item._meta; meta.db_table = value",
+        "Other = Item; Other._meta.db_table = value",
+        "Other = Item; setattr(Other, '_meta', value)",
+        "getattr(Item, '_meta').db_table = value",
+        "object.__setattr__(Item, '_meta', value)",
+        "apps.get_model('catalog', 'Item')._meta.db_table = value",
+    ],
+)
+def test_migration_table_name_rewritten(tmp_path, change):
+    """The table name is read from the model, so a model whose metadata the
+    function rewrites is no longer the static one."""
+    src = f"""
+from django.db import migrations
+def migrate(apps, schema_editor, value):
+    Item = apps.get_model('catalog', 'Item')
+    {change}
+    table = schema_editor.quote_name(Item._meta.db_table)
+    schema_editor.execute(f'LOCK TABLE {{table}}')
+"""
+    assert "SEC-PY_SQL_INJECTION" in analyze(tmp_path, src)
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        "Item.objects.filter(name=value).delete()",
+        "Item(name=value).save()",
+        "column = Item._meta.get_field('name').column",
+        "label = Item._meta.label_lower",
+        "schema_editor.delete_model(Item)",
+        "kind = ContentType.objects.get_for_model(model=Item)",
+    ],
+)
+def test_migration_model_only_read(tmp_path, use):
+    """Reading the model, or using it to change rows, leaves its table name
+    alone."""
+    src = f"""
+from django.db import migrations
+def migrate(apps, schema_editor, value):
+    Item = apps.get_model('catalog', 'Item')
+    {use}
+    table = schema_editor.quote_name(Item._meta.db_table)
+    schema_editor.execute(f'LOCK TABLE {{table}}')
+"""
+    assert "SEC-PY_SQL_INJECTION" not in analyze(tmp_path, src)
+
+
+@pytest.mark.parametrize(
     "change", ["", "queries['more'] = incoming", "other = queries"]
 )
 def test_static_query_inventory(tmp_path, change):
