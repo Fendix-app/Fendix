@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const cliContractStableVersion = "v3.8.0"
+const cliContractStableVersion = "v3.8.3"
 
 type cliContract struct {
 	SchemaVersion int                  `json:"schema_version"`
