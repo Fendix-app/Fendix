@@ -7,8 +7,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.3] - 2026-12-29
+
+A precision patch for Python code, with one redaction fix:
+- several Python checks reported code that is not the weakness they name;
+- a credential in the query of a database URL was printed in a finding's
+  evidence;
+- each binary's SLSA provenance can now be verified on its own.
+
+Report schema, SARIF structure, the security catalog, CLI flags, decision
+policy, exit-code meanings and occurrence fingerprints are unchanged.
+
+Measured against v3.8.2 on the same files (1,460 reported locations across the
+benchmark apps, the engine's own Python tree and 215 public Python files): 52
+locations are no longer reported (51 database URLs and one prompt injection),
+none is new, and every other location keeps its fingerprint, severity, status
+and confidence. Fixtures written for each fix below lose exactly the locations
+it describes, and show the one status change (`WARN` to `INFO`, the Semgrep
+fixture case).
+
+### Security
+
+- **A credential in the query of a database URL is redacted.** The
+  database-URL finding redacted the password before the host
+  (`postgres://app:[REDACTED ...]@host/db`) but left the URL's query as
+  written, so v3.8.2 printed `?sslpassword=VALUE` in full in the finding's
+  evidence. A query property named for a credential (`sslpassword=`,
+  `token=`, `api_key=`, `pass=`) or carrying one in its value
+  (`authMechanismProperties=AWS_SESSION_TOKEN:...`) is now redacted like the
+  password. A path to a key file (`sslkey=`) is not a credential and is left.
+  What matches, and the finding's fingerprint and status, do not change. A
+  report an earlier release made from such a URL can hold that credential in
+  the clear.
+
 ### Fixed
 
+- **Python: `generate` and `complete` are a model call only when something
+  says so.** `SEC-PY_LLM_PROMPT_INJECTION`, direct and indirect, read every
+  method of those names as a model call, so `schedule.generate(data, days=5)`
+  or a workflow engine's `complete(lease, result)` was reported as prompt
+  injection. Such a call is now reported when the call or its receiver names
+  a model or a prompt (`model.generate(data)`, `ChatClient.complete(...)`,
+  `prompt=`, `messages=`, an option only a model takes, a class imported from
+  a model library), when its argument builds text around a literal
+  (`f"Summarize: {data}"`), or when it is a single-argument call on an
+  instance that says nothing either way (`adapter.complete(data)`). A call
+  whose other arguments are nothing a model takes, on a receiver that names
+  no model (`oauth.complete(data, code, error, now)`), and a single-argument
+  call on a class (`Bundle.complete(data)`), are not. Other model calls, such
+  as `chat.completions.create`, are read as before. The paired cases are in
+  `python/tests/test_reviewed_precision.py`.
+- **Python: a Django migration that quotes a model's table name.**
+  In a file that imports `migrations` from `django.db`,
+  `schema_editor.execute(f"LOCK TABLE {table}")` is no longer reported as SQL
+  injection when `table` is
+  `schema_editor.quote_name(Model._meta.db_table)` and the model comes from
+  `apps.get_model(...)` with literal arguments. It is still reported when the
+  function can change the table, the model, its `_meta`, `schema_editor` or
+  `apps`. The Python analyzer (`SEC-PY_SQL_INJECTION`) and the Semgrep rule
+  `python-sql-injection-string-format` carry the same exception;
+  [docs/semgrep-rules.md](docs/semgrep-rules.md) lists it.
+- **Python: a loop over a private dictionary of literal queries.**
+  `for name, sql in queries.items(): cur.execute(sql)` is no longer reported
+  as SQL injection when `queries` is a dictionary of string literals written
+  in that function and used nowhere else. Adding to the dictionary or giving
+  it another name keeps the finding.
+- **Python: a redirect to a configured address with an encoded query.**
+  `redirect(f"{settings.RETURN_URL}?{urlencode(data)}")` is no longer reported
+  by `SEC-PY_OPEN_REDIRECT`: the destination is the Django setting, and only
+  the encoded query varies. `f"{settings.RETURN_URL}{data}"`, and a function
+  in which `settings` or `urlencode` is not the imported name, are still
+  reported.
+- **Python: a `urllib` request to a fixed host.**
+  `urlopen(Request(f"https://example.invalid/v1/{path}"))` is no longer
+  reported by `SEC-PY_SSRF`: the scheme and host are a literal that ends
+  before the variable part. A literal host with nothing after it
+  (`"https://example.invalid" + path`), a variable in the host and a
+  `Request` held in a variable are still reported.
+- **Python: a database URL whose credentials come from outside the file.**
+  `f"postgresql://{user}:{password}@{host}/app"` holds no credential of its
+  own. `SEC-DB_CONNECTION_STRING` no longer reports it when every such field
+  takes its value from the environment (`os.environ[...]`,
+  `os.getenv("NAME")`), a prompt (`getpass.getpass()`, `input()`) or a
+  parameter. It is still reported when the file can put a value it writes
+  into a field, for example a fallback (`os.getenv("NAME", "literal")`,
+  `... or "literal"`), and whenever the file cannot be followed to its end.
+  In the 215 public Python files, 51 of 266 database-URL locations are no
+  longer reported.
+- **Python: a schema note in a comment is not a password.** A comment such as
+  `# (AccountPassword: "Normalize Unicode before validating the length")` is
+  no longer reported by `SEC-HARDCODED_PASSWORD`. A credential written in a
+  comment still is.
+- **Semgrep: a fixture value assigned in a test file is `INFO`.** A one-line
+  assignment of a fixture-shaped value in a test path, such as
+  `secret_code = "login-code-do-not-log"`, is reported by
+  `python-hardcoded-secret-assignment` at `INFO` instead of `WARN`. The
+  finding, its severity and its fingerprint are unchanged, and the same line
+  outside a test path keeps its status.
 - **Per-binary SLSA provenance can now be verified on its own (#90).** Up to
   v3.8.2 each binary's `.intoto.jsonl` was a bare in-toto statement with no
   signature, so no cosign command could verify it. Each binary now ships
@@ -19,6 +114,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   regression test keeps the recipe and the workflow in step. The
   `.intoto.jsonl` statement is still published. Releases up to v3.8.2 are not
   re-signed and have no bundle.
+
+### Upgrading
+
+- **Findings can disappear, and a scan that blocked can pass.** Some of the
+  removed findings were `BLOCK` (a database URL in production code is). A scan
+  whose only blocking findings were among them now exits 0 under `--fail-on`
+  where v3.8.2 exited 1. In the comparison above, nothing blocks that did
+  not block in v3.8.2.
+- **Baselines and ignore rules.** A `--baseline` entry or a `.fendix-ignore`
+  `fingerprint:` rule for a removed finding no longer matches anything and can
+  be deleted. Entries for findings that are still reported keep matching:
+  occurrence fingerprints are unchanged.
+- **A grouped finding can be led by another occurrence.** When the first
+  occurrence of a grouped finding is no longer reported, its top-level
+  `endpoint` and `fingerprint` are those of the next occurrence. Positional
+  ids (`SEC-nnn`) shift when a whole finding is removed.
+- **Evidence text.** The evidence of a database-URL finding with a credential
+  in its query changes, because that credential is now redacted. A snapshot
+  that pins the old text needs regenerating.
+- **Reports already stored.** This release does not rewrite them. Treat a
+  report an earlier release made from a database URL with a credential in its
+  query as holding that credential.
 
 ## [3.8.2] - 2026-12-20
 

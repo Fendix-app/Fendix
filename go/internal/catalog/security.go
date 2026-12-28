@@ -16,7 +16,7 @@ import (
 
 const (
 	SchemaVersion       = 1
-	StableEngineVersion = "v3.8.0"
+	StableEngineVersion = "v3.8.3"
 )
 
 type Contract struct {
