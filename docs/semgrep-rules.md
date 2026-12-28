@@ -580,8 +580,8 @@ Source: [`go/internal/scanner/semgrep/rules/injection.yaml`](../go/internal/scan
         - pattern: $CURSOR.execute("..." + ..., ...)
         - patterns:
             - pattern: $CURSOR.execute(f"...{$VAR}...", ...)
-            # schema_editor.execute() has two branches of its own, not shown:
-            # the Django migration exception described below.
+            # schema_editor.execute() has a branch of its own, not shown: the
+            # Django migration exception described below.
             - pattern-not: schema_editor.execute(...)
             - metavariable-pattern:
                 metavariable: $VAR
@@ -642,10 +642,11 @@ table = schema_editor.quote_name(Item._meta.db_table)
 schema_editor.execute(f"LOCK TABLE {table}")
 ```
 
-A quoted name from anywhere else, a second interpolation, another cursor, and
-a table, model, `schema_editor` or `apps` that is assigned again are still
-reported. The Python engine has the same exception, because both report this
-call: changing only one moves the finding to the other.
+A quoted name from anywhere else, a second interpolation, another cursor, a
+query that runs before the name is quoted, and a table, model, `schema_editor`
+or `apps` that is assigned again are still reported. The Python engine has the
+same exception, because both report this call: changing only one moves the
+finding to the other.
 
 ### Secrets — hardcoded password / key assignment
 
