@@ -31,6 +31,9 @@ type lineIndex struct {
 	membersDone bool
 
 	extended map[[2]int]bool // extendedSynthetic of a literal, by its extent
+
+	spaces     [][2]int // the runs of whitespace: start, end
+	spacesDone bool
 }
 
 func newLineIndex(line string) *lineIndex { return &lineIndex{line: line} }
@@ -95,6 +98,39 @@ func (ix *lineIndex) enclosingQuoteBefore(cut int) int {
 		return -1
 	}
 	return ix.quoteOpen[i-1]
+}
+
+// spaceAt returns the first whitespace at or after i, or the length of the
+// window when there is none.
+func (ix *lineIndex) spaceAt(i int) int {
+	if !ix.spacesDone {
+		ix.spacesDone = true
+		indexBuilt("spaces")
+		line := ix.line
+		for j := 0; j < len(line); j++ {
+			if !isLineSpace(line[j]) {
+				continue
+			}
+			s := j
+			for j < len(line) && isLineSpace(line[j]) {
+				j++
+			}
+			ix.spaces = append(ix.spaces, [2]int{s, j})
+		}
+	}
+	// The runs do not overlap, so their ends ascend.
+	r := sort.Search(len(ix.spaces), func(r int) bool { return ix.spaces[r][1] > i })
+	if r == len(ix.spaces) {
+		return len(ix.line)
+	}
+	if s := ix.spaces[r][0]; s > i {
+		return s
+	}
+	return i
+}
+
+func isLineSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\f' || b == '\r'
 }
 
 // hasNeighbor is hasUndetectedCredentialNeighbor(line, start, end): whether a

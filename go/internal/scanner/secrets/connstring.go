@@ -20,8 +20,8 @@ import (
 //     LAST @ of the authority, which ends at the first / ? # whitespace or
 //     closing quote after the capture, as URL parsers split userinfo from the
 //     host at the last @. A credential in the URL's query
-//     (?sslpassword=VALUE) is a further span: it is part of the match, and
-//     was published in full.
+//     (?sslpassword=VALUE) is a further span, which connectionQuerySpans
+//     returns.
 //   - JDBC property (password=PASSWORD): a value that starts with { is a SQL
 //     Server braced value and runs to its closing } (}} is an escaped brace).
 //     Any other value runs to the next ; or & (or &amp;) that starts another
@@ -42,8 +42,7 @@ import (
 func connectionStringSpans(line string, sub []int) [][2]int {
 	if len(sub) >= 4 && sub[2] >= 0 {
 		start, end := sub[2], sub[3]
-		end = userinfoPasswordEnd(line, end)
-		return append([][2]int{{start, end}}, queryCredentialSpans(line, end)...)
+		return [][2]int{{start, userinfoPasswordEnd(line, end)}}
 	}
 	if len(sub) < 6 || sub[4] < 0 {
 		return nil
@@ -89,17 +88,156 @@ func connectionStringSpans(line string, sub []int) [][2]int {
 // (sslkey=) is not a credential. The match ends where the value starts.
 var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,][\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)[=:]`)
 
-// queryCredentialSpans returns the credentials in the query of the URL whose
-// userinfo password ends at end. The URL ends at whitespace or at the closing
-// quote of the literal it sits in. A value ends there or at a & or ; that starts
-// another property; any other & or ; is part of the credential.
-func queryCredentialSpans(line string, end int) [][2]int {
-	stop := len(line)
-	if quote := literalQuote(line, end); quote != 0 {
-		stop = connectionStringEnd(line, end, quote)
+// connectionQuerySpans returns the credentials in the query of a userinfo URL
+// (?sslpassword=VALUE). They are part of the match, and were published in full.
+// Where the query ends depends on the string literal around the URL, so this
+// takes the window's index and is kept apart from connectionStringSpans, which
+// every match calls several times.
+//
+// A URL whose end was not found within the scan is redacted from there to the
+// next whitespace when it has a query: a credential may run on, or start, past
+// the scan, and nothing past it was read.
+func connectionQuerySpans(ix *lineIndex, sub []int) [][2]int {
+	if len(sub) < 4 || sub[2] < 0 {
+		return nil
 	}
-	if i := strings.IndexAny(line[end:stop], " \t"); i >= 0 {
-		stop = end + i
+	line := ix.line
+	end := userinfoPasswordEnd(line, sub[3])
+	stop, found := connectionURLEnd(ix, sub, end)
+	spans := queryCredentialSpans(line, end, stop)
+	if !found && strings.IndexByte(line[end:stop], '?') >= 0 {
+		spans = append(spans, [2]int{stop, ix.spaceAt(stop)})
+	}
+	return spans
+}
+
+// connectionURLEnd returns where the URL of a userinfo match ends, given where
+// its password does, and whether that end was found. The rule's match ends at
+// whitespace or at the first quote, and a quote can be part of the URL. The URL
+// ends at whitespace, or at the quote that closes the string literal it sits
+// in. Which quote that is depends on how the literal is written:
+//
+//   - A URL that opens a literal ("postgres://...") ends at the next quote of
+//     that kind that no backslash escapes.
+//   - A URL that opens an escaped literal (\"postgres://...\", JSON held in a
+//     string, to any depth) ends at the next quote of that kind that is escaped
+//     as deep as the opening one or less deep. One escaped deeper is a quote in
+//     the URL. See escapeDepth.
+//   - Any other URL in a literal ("dsn=postgres://...") ends where that literal
+//     closes, as the window's index has it: at an unescaped quote of its kind
+//     that something which can follow a literal follows (closesLiteral). The
+//     index reads an apostrophe in prose as the start of a literal, so a quote
+//     alone is not taken for its end.
+//   - A URL in no literal ends at whitespace only.
+//
+// A quote directly followed by the same quote is a doubled one, which is how
+// YAML, SQL and CSV write a quote inside a literal: it is part of the URL.
+//
+// The quote before the URL is read in preference to the index, which knows the
+// literals of its own window: a window that starts inside one sees them inside
+// out. It then takes a URL in a literal for one in none, and the URL runs on to
+// the next whitespace; so does the redaction of a credential in its query.
+// Every rule above errs that way: where the text does not say whether a quote
+// ends the URL, it does not. The cases are listed in
+// TestConnectionStringQueryCredentialWithQuote.
+//
+// The end is looked for within connectionURLScan bytes of the match's end, so
+// that a line of thousands of URLs costs each one a bounded scan and a lookup,
+// not a pass over the window. When it is not found there, found is false and
+// the result is that bound; the end of the window is an end that was found.
+//
+// The result is never before end: the match ends at any whitespace and the
+// password is extended over a form feed, so the password can end after the
+// match does.
+func connectionURLEnd(ix *lineIndex, sub []int, end int) (stop int, found bool) {
+	line := ix.line
+	from := sub[1]
+	if from < end {
+		from = end
+	}
+	var quote, outer byte
+	depth := -1 // of the quote the URL opens a literal with, when it opens one
+	if open := sub[0] - 1; open >= 0 && (line[open] == '"' || line[open] == '\'') {
+		quote, depth = line[open], escapeDepth(backslashesBefore(line, open))
+	}
+	if depth != 0 {
+		if open := ix.enclosingQuoteBefore(sub[0]); open >= 0 {
+			outer = line[open]
+		}
+	}
+	limit := len(line)
+	if limit > from+connectionURLScan {
+		limit = from + connectionURLScan
+	}
+	for i := from; i < limit; i++ {
+		c := line[i]
+		if c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r' {
+			return i, true
+		}
+		if c != '"' && c != '\'' {
+			continue
+		}
+		d := escapeDepth(backslashesBefore(line, i))
+		if c == quote && d > 0 && d <= depth {
+			// The backslashes that escape the closing quote are not the URL's.
+			if s := i - (1<<d - 1); s > end {
+				return s, true
+			}
+			return end, true
+		}
+		if i+1 < len(line) && line[i+1] == c {
+			i++
+			continue
+		}
+		if d == 0 && ((c == quote && depth == 0) || (c == outer && closesLiteral(line, i+1))) {
+			return i, true
+		}
+	}
+	return limit, limit == len(line)
+}
+
+// connectionURLScan is how far past the end of the match the end of the URL is
+// looked for.
+const connectionURLScan = 1 << 10
+
+// backslashesBefore returns the length of the run of backslashes that ends
+// just before i.
+func backslashesBefore(line string, i int) int {
+	n := 0
+	for ; i > 0 && line[i-1] == '\\'; i-- {
+		n++
+	}
+	return n
+}
+
+// escapeDepth returns how many string literals deep the quote after a run of
+// run backslashes is escaped. A literal written inside a literal has each of
+// its quotes and backslashes escaped once more, so a quote that delimits a
+// literal d deep follows 2^d-1 backslashes: none, one (\"), three (\\\"),
+// seven. An even run is escaped backslashes before a quote that is not
+// escaped; an odd one is such pairs, a backslash that escapes, and the same
+// question one literal further in.
+func escapeDepth(run int) int {
+	d := 0
+	for ; run%2 == 1; run /= 2 {
+		d++
+	}
+	return d
+}
+
+// closesLiteral reports whether what stands at i can follow the closing quote
+// of a string literal: the end of the line, whitespace, or a delimiter.
+func closesLiteral(line string, i int) bool {
+	return i >= len(line) || strings.IndexByte(" \t\r\n\f,;)]}>", line[i]) >= 0
+}
+
+// queryCredentialSpans returns the credentials in the query of the URL whose
+// userinfo password ends at end and which itself ends at stop. A value ends
+// there or at a & or ; that starts another property; any other & or ; is part
+// of the credential.
+func queryCredentialSpans(line string, end, stop int) [][2]int {
+	if stop <= end {
+		return nil
 	}
 	query := strings.IndexByte(line[end:stop], '?')
 	if query < 0 {

@@ -21,7 +21,8 @@ var schemaVocabulary = regexp.MustCompile(`(?i)\b(?:normaliz(?:e|ation)|NFC|Unic
 // its password is read from (pythonItem before the key of a mapping), and the
 // match stays a finding when the file gives that name a literal
 // (dropPythonFields).
-func pythonNonCredential(rel, rule, line string, sub []int, start, end int, first bool) (skip bool, field string) {
+func pythonNonCredential(rel, rule string, ix *lineIndex, sub []int, start, end int, first bool) (skip bool, field string) {
+	line := ix.line
 	if !first || !strings.HasSuffix(rel, ".py") || sub[0] > 256 {
 		return false, ""
 	}
@@ -45,7 +46,12 @@ func pythonNonCredential(rel, rule, line string, sub []int, start, end int, firs
 		}
 		// The password is a field; the rest of the URL may still hold a literal
 		// credential, which the match is then reported for.
-		for _, sp := range queryCredentialSpans(line, end) {
+		// A URL whose end was not found is not known to hold none.
+		stop, found := connectionURLEnd(ix, sub, end)
+		if !found {
+			return false, ""
+		}
+		for _, sp := range queryCredentialSpans(line, end, stop) {
 			if pythonReplacementField.ReplaceAllString(line[sp[0]:sp[1]], "") != "" {
 				return false, ""
 			}

@@ -126,6 +126,11 @@ type pattern struct {
 	// password property later in the same URL; see connectionStringSpans).
 	// It never changes what matches, only what is redacted.
 	valueSpans func(line string, sub []int) [][2]int
+	// furtherSpans, when set, returns credential spans of a match that only
+	// the redaction needs and that depend on the string literals of the
+	// window (connectionQuerySpans). Like valueSpans it never changes what
+	// matches.
+	furtherSpans func(ix *lineIndex, sub []int) [][2]int
 	// lineAnchored marks a pattern whose regex is anchored to the start of the
 	// line (^). On a line longer than a window only the first window starts
 	// at the line start, so the later windows skip it.
@@ -325,10 +330,11 @@ var patterns = []pattern{
 		// contain. Redaction therefore does not use the capture's end:
 		// connectionStringSpans extends it to the end of the password
 		// property (R-013), so no part of the password reaches evidence.
-		regex:      regexp.MustCompile(`(?i)(?:mongodb|postgresql|postgres|mysql|mssql|redis|sqlite)://[^:@\s]+:([^@\s]+)@[^\s"']+|jdbc:[a-z0-9]+:(?://)?[^\s"'?;]+[?;][^\s"']*?\bpassword=([^&;\s"'$][^&;\s"']*)`),
-		severity:   models.SeverityHigh,
-		cwe:        "CWE-214",
-		valueSpans: connectionStringSpans,
+		regex:        regexp.MustCompile(`(?i)(?:mongodb|postgresql|postgres|mysql|mssql|redis|sqlite)://[^:@\s]+:([^@\s]+)@[^\s"']+|jdbc:[a-z0-9]+:(?://)?[^\s"'?;]+[?;][^\s"']*?\bpassword=([^&;\s"'$][^&;\s"']*)`),
+		severity:     models.SeverityHigh,
+		cwe:          "CWE-214",
+		valueSpans:   connectionStringSpans,
+		furtherSpans: connectionQuerySpans,
 	},
 	{
 		id:    "GITHUB_TOKEN",
@@ -1085,7 +1091,7 @@ func (ls *lineScanner) scan(seg segment) {
 	// reach an evidence.Evidence is `redacted`.
 	// One index per window: the per-match lookups below are answered from it.
 	ix := newLineIndex(line)
-	spans := lineSecretSpans(line, active, matches, carriedIn...)
+	spans := lineSecretSpans(ix, active, matches, carriedIn...)
 	redacted, newSpans := redactSpans(line, spans)
 	ls.updateCarry(seg, line, carriedIn, spans, restOfLineEnd(line, active, matches))
 
@@ -1105,7 +1111,7 @@ func (ls *lineScanner) scan(seg segment) {
 			pythonField := ""
 			if hasValue {
 				var skip bool
-				if skip, pythonField = pythonNonCredential(rel, pat.id, line, sub, vStart, vEnd, seg.first); skip && pythonField == "" {
+				if skip, pythonField = pythonNonCredential(rel, pat.id, ix, sub, vStart, vEnd, seg.first); skip && pythonField == "" {
 					continue
 				}
 			}

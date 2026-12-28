@@ -187,7 +187,7 @@ func TestConnectionStringPasswordIsRedactedToTheEndOfItsProperty(t *testing.T) {
 				matches[i] = patterns[i].regex.FindAllStringSubmatchIndex(tc.line, -1)
 			}
 			got := map[string]bool{}
-			for _, sp := range lineSecretSpans(tc.line, patterns, matches) {
+			for _, sp := range lineSecretSpans(newLineIndex(tc.line), patterns, matches) {
 				got[tc.line[sp[0]:sp[1]]] = true
 			}
 			for _, pw := range tc.passwords {

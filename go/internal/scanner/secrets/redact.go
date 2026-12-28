@@ -100,7 +100,8 @@ func secretValueSpan(pat *pattern, line string, sub []int) (start, end int, ok b
 // Spans are collected in registry order, then sorted by start and merged so
 // overlapping or touching spans (e.g. OPENAI_API_KEY and ANTHROPIC_API_KEY on
 // one token) collapse into a single deterministic marker.
-func lineSecretSpans(line string, active []pattern, matches [][][]int, extra ...[2]int) [][2]int {
+func lineSecretSpans(ix *lineIndex, active []pattern, matches [][][]int, extra ...[2]int) [][2]int {
+	line := ix.line
 	// extra holds spans a previous window of a long line found and carried
 	// here (lineScanner.carry): credential material whose start this window
 	// cannot see.
@@ -113,6 +114,13 @@ func lineSecretSpans(line string, active []pattern, matches [][][]int, extra ...
 				for _, sp := range active[i].valueSpans(line, sub) {
 					if sp[1] > sp[0] {
 						spans = append(spans, sp)
+					}
+				}
+				if active[i].furtherSpans != nil {
+					for _, sp := range active[i].furtherSpans(ix, sub) {
+						if sp[1] > sp[0] {
+							spans = append(spans, sp)
+						}
 					}
 				}
 				continue
