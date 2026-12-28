@@ -19,7 +19,9 @@ import (
 //   - URL userinfo (scheme://user:PASSWORD@host): the password runs to the
 //     LAST @ of the authority, which ends at the first / ? # whitespace or
 //     closing quote after the capture, as URL parsers split userinfo from the
-//     host at the last @.
+//     host at the last @. A credential in the URL's query
+//     (?sslpassword=VALUE) is a further span: it is part of the match, and
+//     was published in full.
 //   - JDBC property (password=PASSWORD): a value that starts with { is a SQL
 //     Server braced value and runs to its closing } (}} is an escaped brace).
 //     Any other value runs to the next ; or & (or &amp;) that starts another
@@ -41,7 +43,7 @@ func connectionStringSpans(line string, sub []int) [][2]int {
 	if len(sub) >= 4 && sub[2] >= 0 {
 		start, end := sub[2], sub[3]
 		end = userinfoPasswordEnd(line, end)
-		return [][2]int{{start, end}}
+		return append([][2]int{{start, end}}, queryCredentialSpans(line, end)...)
 	}
 	if len(sub) < 6 || sub[4] < 0 {
 		return nil
@@ -77,6 +79,35 @@ func connectionStringSpans(line string, sub []int) [][2]int {
 		}
 		spans = append(spans, [2]int{vs, ve})
 		pos = ve
+	}
+	return spans
+}
+
+// queryCredentialRE matches a credential in the query of a URL: a property
+// named for one (sslpassword=), or one inside a property's value
+// (authMechanismProperties=AWS_SESSION_TOKEN:...). A path to a key file
+// (sslkey=) is not a credential.
+var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,][\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)[=:]([^&;\s]+)`)
+
+// queryCredentialSpans returns the credentials in the query of the URL whose
+// userinfo password ends at end. The URL ends at whitespace or at the closing
+// quote of the literal it sits in.
+func queryCredentialSpans(line string, end int) [][2]int {
+	stop := len(line)
+	if quote := literalQuote(line, end); quote != 0 {
+		stop = connectionStringEnd(line, end, quote)
+	}
+	if i := strings.IndexAny(line[end:stop], " \t"); i >= 0 {
+		stop = end + i
+	}
+	query := strings.IndexByte(line[end:stop], '?')
+	if query < 0 {
+		return nil
+	}
+	query += end
+	var spans [][2]int
+	for _, m := range queryCredentialRE.FindAllStringSubmatchIndex(line[query:stop], -1) {
+		spans = append(spans, [2]int{query + m[2], query + m[3]})
 	}
 	return spans
 }
