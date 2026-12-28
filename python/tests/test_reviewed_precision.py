@@ -42,6 +42,66 @@ def test_ambiguous_method_names(tmp_path, call, expected):
 
 
 @pytest.mark.parametrize(
+    ("prompt", "expected"),
+    [
+        ('f"Summarize: {data}"', True),
+        ('"Summarize: " + data', True),
+        ('"Summarize: " + data + "."', True),
+        ('data + " Summarize the text above."', True),
+        ('"Summarize: %s" % data', True),
+        ('"Summarize: {}".format(data)', True),
+        ("TEMPLATE.format(data)", True),
+        ("TEMPLATE % data", True),
+        ("TEMPLATE + data", True),
+        # No text is assembled, so nothing says this is a prompt.
+        ("data", False),
+        ("data + offset", False),
+        ("data % 7", False),
+        ("formatter.format(data)", False),
+    ],
+)
+@pytest.mark.parametrize("through_local", [False, True])
+def test_prompt_text_is_recognised_however_it_is_built(
+    tmp_path, prompt, expected, through_local
+):
+    setup, arg = (f"    text = {prompt}\n", "text") if through_local else ("", prompt)
+    src = (
+        "from flask import request\n"
+        "TEMPLATE = 'Summarize: {}'\n"
+        "def handle(user, offset, formatter):\n"
+        "    data = request.args.get('query')\n"
+        f"{setup}"
+        f"    return agent.complete({arg}, user)\n"
+    )
+    assert ("SEC-PY_LLM_PROMPT_INJECTION" in analyze(tmp_path, src)) == expected
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ("pipeline.generate(data)", True),
+        ("pipeline.generate(data, stream=True)", True),
+        ("assistant.complete(data, stop=['x'])", True),
+        ("generator.generate(data, max_new_tokens=100)", True),
+        ("generator.generate(data, config, max_new_tokens=100)", True),
+        # stream and stop are ordinary words: they do not hide a prompt, and
+        # they do not turn a domain operation into one.
+        ("Bundle.generate(data, stream=True)", False),
+        ("schedule.generate(data, user, stop=5)", False),
+        ("schedule.generate(data, days=5, stream=True)", False),
+    ],
+)
+def test_generation_options_do_not_hide_a_prompt(tmp_path, call, expected):
+    src = (
+        "from flask import request\n"
+        "def handle(user, config):\n"
+        "    data = request.args.get('query')\n"
+        f"    return {call}\n"
+    )
+    assert ("SEC-PY_LLM_PROMPT_INJECTION" in analyze(tmp_path, src)) == expected
+
+
+@pytest.mark.parametrize(
     ("call", "expected"),
     [
         ("processor.complete(ai.AiRequest(rows))", True),

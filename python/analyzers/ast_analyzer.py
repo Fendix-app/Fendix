@@ -6477,6 +6477,13 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
     _LLM_PROMPT_KWARGS = frozenset(
         {"messages", "prompt", "input", "text", "content", "system"}
     )
+    # Options only a model call takes: evidence of a prompt on their own.
+    _LLM_OPTION_KWARGS = frozenset(
+        {"model", "max_tokens", "max_new_tokens", "temperature", "system_prompt"}
+    )
+    # Options a model call takes and other calls do too: evidence of nothing,
+    # so they neither make a call a prompt nor stop it from being one.
+    _LLM_NEUTRAL_KWARGS = frozenset({"stream", "stop"})
 
     def _is_llm_prompt_sink(self, node: ast.Call) -> bool:
         """True if `node` is an LLM chat/completion call (and a tainted prompt
@@ -6503,8 +6510,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         prompt calls. Keep an opaque adapter's single positional call.
         """
         if any(
-            kw.arg in self._LLM_PROMPT_KWARGS
-            or kw.arg in {"model", "max_tokens", "temperature", "system_prompt"}
+            kw.arg in self._LLM_PROMPT_KWARGS or kw.arg in self._LLM_OPTION_KWARGS
             for kw in node.keywords
         ):
             return True
@@ -6526,7 +6532,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         ):
             if expr is None:
                 continue
-            if isinstance(expr, ast.JoinedStr):
+            if self._assembles_text(expr):
                 return True
             for part in ast.walk(expr):
                 if isinstance(part, ast.Name) and self._LLM_CONTEXT.search(part.id):
@@ -6545,8 +6551,39 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                     return True
         return (
             len(node.args) == 1
-            and not node.keywords
+            and all(kw.arg in self._LLM_NEUTRAL_KWARGS for kw in node.keywords)
             and not _terminal_name(receiver)[:1].isupper()
+        )
+
+    def _assembles_text(self, expr: ast.AST) -> bool:
+        """True if `expr` builds a string around a literal, or around a name
+        bound to one: an f-string, `+`, `%` or `.format()`. `a + b` on two
+        other names may be arithmetic."""
+        if isinstance(expr, ast.JoinedStr):
+            return True
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Mod):
+            return self._is_text_literal(expr.left)
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+            # `a + "x" + b` nests to the left; walk it without recursing, so a
+            # concatenation of any length is safe to read.
+            while isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+                if self._is_text_literal(expr.right):
+                    return True
+                expr = expr.left
+            return self._is_text_literal(expr)
+        if (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Attribute)
+            and expr.func.attr == "format"
+        ):
+            return self._is_text_literal(expr.func.value)
+        return False
+
+    def _is_text_literal(self, expr: ast.AST | None) -> bool:
+        if isinstance(expr, ast.Name):
+            expr = self._resolve_binding(expr)
+        return isinstance(expr, ast.JoinedStr) or (
+            isinstance(expr, ast.Constant) and isinstance(expr.value, str)
         )
 
     def _llm_sink_name(self, node: ast.Call) -> str:
