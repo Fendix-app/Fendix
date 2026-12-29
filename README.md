@@ -11,7 +11,7 @@ Fendix can combine runtime probes and static analyzers in one scan. When both en
 
 ---
 
-Current stable release: **[v3.8.3](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.3)**. It reports fewer false positives in Python code and redacts a credential in the query of a database URL in finding evidence; report schema, SARIF structure, exit-code meanings and occurrence fingerprints are unchanged. See [the changelog](CHANGELOG.md#383---2026-12-29).
+Current stable release: **[v3.8.3](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.3)**. It reports fewer false positives in Python code and redacts a credential in the query of a database URL written as `scheme://user:password@host` in finding evidence (a JDBC connection string is not covered: only its `password=` property is redacted); report schema, SARIF structure, exit-code meanings and occurrence fingerprints are unchanged. See [the changelog](CHANGELOG.md#383---2026-12-29).
 
 ## Accuracy
 

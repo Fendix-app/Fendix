@@ -28,7 +28,8 @@ fixture case).
 
 ### Security
 
-- **A credential in the query of a database URL is redacted.** The
+- **A credential in the query of a `user:password@host` database URL is
+  redacted.** The
   database-URL finding redacted the password before the host
   (`postgres://app:[REDACTED ...]@host/db`) but left the URL's query as
   written, so v3.8.2 printed `?sslpassword=VALUE` in full in the finding's
@@ -38,7 +39,9 @@ fixture case).
   password. A path to a key file (`sslkey=`) is not a credential and is left.
   What matches, and the finding's fingerprint and status, do not change. A
   report an earlier release made from such a URL can hold that credential in
-  the clear.
+  the clear. A JDBC connection string is not covered: its `password=`
+  property is redacted as before, and its other properties (`sslpassword=`,
+  `token=`, a key-store password) are still printed as written.
 
 ### Fixed
 
