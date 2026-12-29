@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **A Semgrep `secrets` rule publishes its line with every string literal
+  replaced.** The bundled rules of category `secrets` (the six of
+  `secrets.yaml` and the five Python rules of `crypto.yaml`) match the
+  statement a credential is in. Their finding's `evidence` now carries the
+  secrets scanner's marker (`[REDACTED len=N sha256:...]`) in place of each
+  literal, whatever its shape, `sink` carries `"…"`, and `symbol` is empty.
+  The replacement runs before the 200-character cut and covers a literal that
+  does not close on the line. What matches does not change, nor does a
+  finding's fingerprint, severity, status or confidence: a `secrets` finding
+  is keyed on its rule and file, and neither field is read. Every other
+  category keeps its line as written.
+
 ## [3.8.3] - 2026-12-29
 
 A precision patch for Python code, with one redaction fix:

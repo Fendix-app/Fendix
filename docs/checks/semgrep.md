@@ -456,6 +456,41 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rule template, the required
 }
 ```
 
+### Evidence of a `secrets` rule
+
+A rule whose `metadata.category` is `secrets` matches the statement a credential
+is in, so its finding publishes that line with every string literal replaced.
+`evidence` carries the marker the secrets scanner writes, and `sink` the fixed
+`"…"`:
+
+```json
+{
+  "rule_id": "python-hardcoded-secret-assignment",
+  "category": "secrets",
+  "endpoint": "app/settings.py:14",
+  "evidence": "client_secret = [REDACTED len=16 sha256:5f1c9a02...]",
+  "sink": "client_secret = \"…\""
+}
+```
+
+- **Every literal on the line, whatever its shape.** A short password and a
+  hyphenated one are replaced like a token. A literal that does not close on the
+  line (the first line of a multi-line string) is replaced to the end.
+- **Before the 200-character cut**, so a long literal is never printed up to the
+  cut, and a marker is never cut short.
+- **The same marker as the secrets scanner** (see
+  [Evidence redaction](secrets.md#evidence-redaction-v20)), so one credential
+  reads the same whichever analyzer reported it. It is a fingerprint of the
+  value, not a security boundary.
+- **The assignment target stays**, as it does for the secrets scanner: it tells
+  a reviewer which credential to rotate.
+- **Identity does not move.** A `secrets` finding is keyed on its rule and file;
+  neither `evidence` nor `sink` is read.
+
+Text outside a literal is kept as written, a trailing comment included. Every
+other category keeps its line as written: there the literal is a route path or
+a query, which is what the finding is about.
+
 ## References
 
 - [Semgrep Documentation](https://semgrep.dev/docs/)
