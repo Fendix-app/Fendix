@@ -18,21 +18,21 @@ class Fendix < Formula
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.2/fendix-v3.8.2-darwin-arm64"
-      sha256 "eeb7b9002933ef48814f5d4445a925b095a5994a7ab16a12a5958104b623fbf5"
+      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.3/fendix-v3.8.3-darwin-arm64"
+      sha256 "b46e179346ba8f92585854b85956c4409f41a89e850ccd553660f28f7a498038"
     else
-      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.2/fendix-v3.8.2-darwin-amd64"
-      sha256 "fb475c8d02a75b1f6edfff826cf478ffee8ede53aa05bf864c24dd7c3280c819"
+      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.3/fendix-v3.8.3-darwin-amd64"
+      sha256 "1bafc35c296fdb0093eb6e79576eb5a4a090e8b8c3bcfc82eb456da4509ff429"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.2/fendix-v3.8.2-linux-arm64"
-      sha256 "8b6b93b8e27d69b0e946045ce26fd5c7aabfc215b52696988d5eb1eb2fb2d666"
+      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.3/fendix-v3.8.3-linux-arm64"
+      sha256 "4d6ce48d55b3f7d241079a231c5b949960e87e4e3d36137e44f2399979e7d64e"
     else
-      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.2/fendix-v3.8.2-linux-amd64"
-      sha256 "23e11400012081c4b31a2558916320c715d5d76e2bd08759f2d10e50e2307863"
+      url "https://github.com/Fendix-app/Fendix/releases/download/v3.8.3/fendix-v3.8.3-linux-amd64"
+      sha256 "803a424f8e28d64b30b120f9befc3311b61fb80bf6558dd9537d6a72478db3e2"
     end
   end
 

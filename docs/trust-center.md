@@ -4,7 +4,7 @@
 > ordinary software. This page is the single index of how we earn that trust —
 > every claim links to something you can read, run, or reproduce.
 
-Release-integrity references reviewed: **2026-12-20, v3.8.2**. The historical enterprise-review findings below retain their original evidence dates.
+Release-integrity references reviewed: **2026-12-29, v3.8.3**. The historical enterprise-review findings below retain their original evidence dates.
 
 ---
 
@@ -49,7 +49,7 @@ outside that flag. See [Privacy](privacy.md) for the exact hermetic commands.
 
 ## 3. Integrity of what you install
 
-The current stable release is [v3.8.2](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.2), built from commit `6872e71fe70465048a3f88e98c26ffc7fc7faccc` with Go 1.27.5. It is a security rebuild of v3.8.1 with unchanged scanner behaviour, report schema and finding identity. Verification binds the bytes or image digest to that exact release signer; it does not certify that every bundled dependency has no advisory.
+The current stable release is [v3.8.3](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.3), built from commit `9c34064c01ac9e12716de4b0188f03fa5b8baa79` with Go 1.27.5. It reports fewer false positives in Python code and redacts a credential in the query of a `mongodb://`, `postgresql://`, `postgres://`, `mysql://`, `mssql://`, `redis://` or `sqlite://` URL written with `user:password@host` in finding evidence (a JDBC connection string that carries its password as a `password=` property is not covered: only that property is redacted), with unchanged report schema, SARIF structure and occurrence fingerprints. Verification binds the bytes or image digest to that exact release signer; it does not certify that every bundled dependency has no advisory.
 
 | Topic | Where |
 |-------|-------|
@@ -81,9 +81,9 @@ fendix scan --code . --offline --python-engine=false --no-plugins
 # Reproduce the benchmark baseline:
 fendix benchmark run --target all
 
-# Verify the current public container at its immutable v3.8.2 digest:
-REF='docker.io/fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda'
-IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.2'
+# Verify the current public container at its immutable v3.8.3 digest:
+REF='docker.io/fendixapp/fendix@sha256:f8583f77958c96306bd8ce55c1ebc0616f5f52dbae10995adba2a1fe11bc7f4b'
+IDENTITY='https://github.com/Fendix-app/Fendix/.github/workflows/release.yml@refs/tags/v3.8.3'
 ISSUER='https://token.actions.githubusercontent.com'
 
 cosign verify \
