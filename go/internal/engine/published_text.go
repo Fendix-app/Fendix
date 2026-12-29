@@ -6,6 +6,7 @@ import (
 	"github.com/Fendix-app/Fendix/go/internal/models"
 	"github.com/Fendix-app/Fendix/go/internal/reporters"
 	"github.com/Fendix-app/Fendix/go/internal/scanner/secrets"
+	"github.com/Fendix-app/Fendix/go/internal/scanner/semgrep"
 )
 
 // publishedFindings returns the findings as an output of the scan carries
@@ -28,9 +29,8 @@ func RedactPublishedText(findings []models.Finding) []models.Finding {
 	return redactPublishedText(findings)
 }
 
-// redactPublishedText replaces the credentials in the source text of findings
-// that are not the secrets scanner's: evidence, sink and the expression of
-// each taint step.
+// redactPublishedText replaces the credentials in the source text of findings:
+// evidence, sink and the expression of each taint step.
 //
 // An analyzer that reports an injection or a weak token check publishes the
 // line it found, and that line can hold a credential: the literal key of a
@@ -43,26 +43,38 @@ func RedactPublishedText(findings []models.Finding) []models.Finding {
 // so a finding with no credential on its line is returned as it was given,
 // byte for byte, and one that holds a credential differs in that value alone.
 //
+// Two kinds of finding have a line that is a credential's own, and a report
+// an earlier release wrote holds that line as that release published it. Each
+// is published as a scan publishes it now:
+//
+//   - a Semgrep rule whose match is the statement a credential is in
+//     (semgrep.StatementRule): every literal is replaced in the evidence, and
+//     in the sink every literal but a name that indexes a mapping;
+//   - the secrets scanner's own finding: a credential that stood beside the
+//     match is replaced with it (secrets.RedactStoredEvidence).
+//
+// The step is stable. A finding it returned is returned unchanged when it is
+// given again, so a report this release wrote is rendered again as it is.
+//
 // The fingerprint and the occurrences are not recomputed, here or by anything
 // that reads a published finding: they were stamped from the text as written
 // (models.StampIdentity), so a finding keeps the identity earlier releases
 // gave it while its text no longer says what the credential was.
-//
-// A finding of the secrets scanner is left as it is. Its evidence was redacted
-// from the whole line when it was captured, and `fendix verify` compares the
-// markers in it with the ones a new read of the file gives.
 func redactPublishedText(findings []models.Finding) []models.Finding {
 	var out []models.Finding
 	for i := range findings {
 		f := &findings[i]
-		if isNativeSecret(*f) {
-			continue
-		}
+		ev, sink := f.Evidence, f.Sink
 		redact := secrets.RedactText
-		if tokenCallRule(*f) {
+		switch {
+		case isNativeSecret(*f):
+			ev = secrets.RedactStoredEvidence(f.RuleID, ev)
+		case semgrep.StatementRule(f.SourceTier, f.Category, f.RuleID):
+			ev, sink = semgrep.StoredStatementText(ev, sink)
+		case tokenCallRule(*f):
 			redact = secrets.RedactTokenCallText
 		}
-		ev, sink := redact(f.Evidence), redact(f.Sink)
+		ev, sink = redact(ev), redact(sink)
 		var chain []models.TaintLink
 		for j := range f.TaintChain {
 			expr := redact(f.TaintChain[j].Expr)

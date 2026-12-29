@@ -123,12 +123,12 @@ func TestPublishedTextOfOtherAnalyzersCarriesNoCredential(t *testing.T) {
 // byte for byte: the sink is what the hosted backend compares between scans,
 // so it changes only where it held a credential. A token call whose key is a
 // name keeps its option and algorithm literals. A finding of the secrets
-// scanner is not read again: its evidence was redacted from the whole line
-// when it was captured, and `fendix verify` reads the markers it wrote.
+// scanner that holds nothing but its marker keeps its evidence, and the
+// marker in it: `fendix verify` reads the markers the scanner wrote.
 func TestPublishedTextIsOtherwiseUnchanged(t *testing.T) {
 	marker := secrets.RedactValue("Vb7n" + "Q2xLm9Rt")
 	native := gsSecretEvidence("app/settings.py", "DB_PASSWORD")
-	native.Evidence = `DB_PASSWORD = "` + marker + `"  # was https://svc:` + "Qp5k" + "Wm2Zt8Ld" + `@old.example/`
+	native.Evidence = `DB_PASSWORD = "` + marker + `"  # rotated by https://svc.old.example/rotate?dry=1`
 
 	variableKey := `return jwt.decode(token, SECRET_KEY, options={"verify_signature": False}, algorithms=["HS256"])`
 	lookupKey := `claims = jwt.decode(token, os.environ["JWT_SECRET"], algorithms=["HS256"], audience="my-api")`

@@ -41,7 +41,41 @@ func redactText(text string, bareTokenCall bool) string {
 	if text == "" {
 		return text
 	}
-	spans := outsideMarkers(text, textSpans(text, bareTokenCall))
+	return redactOutsideMarkers(text, textSpans(text, bareTokenCall))
+}
+
+// awsAccessKeyRule is the rule id of the scanner's finding for an AWS access
+// key id.
+const awsAccessKeyRule = "secrets/AWS_ACCESS_KEY"
+
+// RedactStoredEvidence is RedactText for the evidence of one of the scanner's
+// own findings, as a report holds it. The report can be one an earlier release
+// wrote, whose evidence carries a marker for what the rule matched and, in
+// clear, a credential that stood beside the match: the secret half of an AWS
+// pair, the private_key of a service-account document, another credential
+// property of a JDBC connection string. A scan now redacts those with the
+// match; this does the same for evidence that was stored before it did.
+//
+// The match itself is a marker by now, so what a hook of the scanner reads
+// from the matched line is read from the rule instead: in the evidence of an
+// AWS access key id, a token with the shape of the pair's secret is the
+// secret (awsSecretRuns). Evidence a scan of this release wrote has nothing
+// left to replace and is returned as it was given.
+func RedactStoredEvidence(ruleID, evidence string) string {
+	if evidence == "" {
+		return evidence
+	}
+	spans := textSpans(evidence, false)
+	if ruleID == awsAccessKeyRule {
+		spans = append(spans, awsSecretRuns(evidence)...)
+	}
+	return redactOutsideMarkers(evidence, spans)
+}
+
+// redactOutsideMarkers replaces spans of text by their markers, leaving every
+// marker already in the text as it stands.
+func redactOutsideMarkers(text string, spans [][2]int) string {
+	spans = outsideMarkers(text, spans)
 	if len(spans) == 0 {
 		return text
 	}

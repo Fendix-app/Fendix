@@ -32,7 +32,12 @@ func awsSecretBesideSpans(ix *lineIndex, subs [][]int) [][2]int {
 	if len(subs) == 0 {
 		return nil
 	}
-	line := ix.line
+	return awsSecretRuns(ix.line)
+}
+
+// awsSecretRuns returns every token of line that has the shape of an AWS
+// secret access key, as awsSecretBesideSpans describes it.
+func awsSecretRuns(line string) [][2]int {
 	var spans [][2]int
 	for _, m := range awsSecretRunRE.FindAllStringIndex(line, -1) {
 		if m[1]-m[0] != awsSecretLen || (m[1] < len(line) && line[m[1]] == '=') {

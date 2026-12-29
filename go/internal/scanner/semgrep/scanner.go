@@ -12,8 +12,8 @@
 //   - Category: rule metadata.category; default "code".
 //   - References: rule metadata.cwe (string or list).
 //   - Evidence: matched source lines, truncated at 200 chars + "...". A rule
-//     of category "secrets" publishes the line with every string literal
-//     replaced (secretsline.go): its match is the statement a credential is in.
+//     of category "secrets" whose match is the statement a credential is in
+//     publishes the line with every string literal replaced (secretsline.go).
 //   - A bounded stage (round 4, R-008; budget.go, plan.go): --jobs from the
 //     cgroup CPU quota, --max-memory from the cgroup memory limit, a total
 //     wall budget of DefaultWall (300 s) for every invocation together, a
@@ -1749,11 +1749,13 @@ func mapResult(r *semgrepResult, absRoot string) (evidence.Evidence, bool) {
 
 	// A secrets rule's match is the statement a credential sits in. The line
 	// is read above for what it is (the fixture test, the rule's identity);
-	// what the finding publishes carries no literal from it. The bindings go
-	// too: one of them is the literal, and a value with no punctuation reads
-	// as an identifier. See secretsLine.
+	// what the finding publishes carries no literal from it but a name that
+	// indexes a mapping. The bindings go too: one of them is the literal, and
+	// a value with no punctuation reads as an identifier. See secretsLine. A
+	// rule of the category that names an operation is published as any other
+	// rule is (operationRules).
 	shown := snippet
-	if resolveCategory(r) == secretsCategory {
+	if statementRule(resolveCategory(r), ruleID) {
 		shown, sink = secretsLine(source)
 		symbol = ""
 	}
