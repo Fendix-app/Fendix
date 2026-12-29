@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **PDF report: text stays on the page and inside its own cell.** Every
+  section heading (`Executive Summary`, `Findings`, `Remediation Plan`,
+  `Appendix: Scan Metadata`) started at the right margin and ran off the
+  page, because the classification banner left the cursor there, and a
+  findings table that continued on a new page printed its first row over the
+  banner. A title longer than its column was printed over the location, and
+  the location over the confidence. The location was cut at 40 characters,
+  so a longer path lost its file name and line, and for a MEDIUM, LOW or
+  INFO finding the PDF had them nowhere else. Every dash, ellipsis and
+  middle dot was shown as two or three accented characters (`â€”`), because
+  the PDF's built-in fonts were handed UTF-8. Now headings start at the left
+  margin, and the table's column headings are repeated on each page it
+  continues on. A finding is a row of ID, severity, title and confidence
+  with its location on a line of its own under it, as wide as the table.
+  Titles and locations are wrapped, not cut; a path breaks after a `/`, so
+  its file name and line stay in one piece; a row is never split across two
+  pages. The cover, the top findings, the remediation plan and the appendix
+  wrap the same way, so a long target, fix text or coverage detail no longer
+  leaves the page. Text is converted to the encoding of the built-in fonts
+  (Windows-1252), which covers Western European letters and the usual
+  punctuation. Signs outside it are spelled out (`→` as `->`, `≥` as `>=`).
+  Any other character, such as Arabic or Chinese text or an emoji, is
+  printed as `?`, one per character, and the appendix then says what the
+  question marks are; showing those scripts needs an embedded font, which
+  this fix does not add. What is still shortened, ending in `…`: a
+  classification banner longer than one line, a table cell beyond eight
+  lines, a location beyond twelve, and the two lines of each top finding in
+  the executive summary, as before. The PDF is longer for the same report (a
+  report of 288 findings went from 20 pages to 32). Its sections, the
+  findings and their order are unchanged, and so are the JSON, HTML and
+  SARIF reports.
+- **PDF report: a finding reported at several places says how many.** The
+  PDF showed a grouped finding's first location and nothing else, so a
+  finding at 24 places read like a finding at one. The location now ends in
+  `(+23 more locations)`, in the findings table and in the remediation plan,
+  and a line above the table says that the HTML, JSON and SARIF reports list
+  every place. The number counts distinct places other than the one shown,
+  the same number the HTML report gives as `(+N more)`; two occurrences on
+  one line are one place. The PDF still does not list the other places.
+
 ## [3.8.3] - 2026-12-29
 
 A precision patch for Python code, with one redaction fix:
