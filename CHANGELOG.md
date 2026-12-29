@@ -9,31 +9,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+Five places where a report printed a credential it should have replaced. None
+changes what is reported, a finding's fingerprint, its occurrences, its
+severity or its status. v3.8.3 and the releases before it printed these values,
+so a report, a stored finding or a saved baseline made by one of them can hold
+them in the clear.
+
 - **A Semgrep `secrets` rule publishes its line with every string literal
   replaced.** The bundled rules of category `secrets` (the six of
   `secrets.yaml` and the five Python rules of `crypto.yaml`) match the
-  statement a credential is in. Their finding's `evidence` now carries the
+  statement a credential is in, and their finding's `evidence` was that
+  statement as written: `client_secret = "VALUE"` in full, while `sink` masked
+  only a literal with a run of 16 letters or digits. `evidence` now carries the
   secrets scanner's marker (`[REDACTED len=N sha256:...]`) in place of each
-  literal's content, whatever its shape, `sink` carries `"…"`, and `symbol`
-  is empty.
-  The replacement runs before the 200-character cut and covers a literal that
-  does not close on the line. What matches does not change, nor does a
-  finding's fingerprint, severity, status or confidence: a `secrets` finding
-  is keyed on its rule and file, and neither field is read. Every other
-  category keeps its line as written.
+  literal's content, whatever its shape and inside the literal's own quotes,
+  `sink` carries `"…"`, and `symbol` is empty. The replacement runs before the
+  200-character cut and covers a literal that does not close on the line. A
+  `secrets` finding is keyed on its rule and file, and neither field is read.
+- **A credential on the line of another analyzer's finding is replaced.** A
+  Semgrep rule outside `secrets` and the Python analyzer publish the line they
+  found in `evidence`, the operation in `sink` and each step of a proven flow
+  in `taint_chain`, all as written. So a finding about a `jwt.decode` call
+  printed the call's literal key, one about a shell command printed the
+  password of `curl -u name:PASSWORD`, and a flow that starts at a database URL
+  printed its password. In those three fields the report now replaces, by the
+  same marker: whatever a pattern of the secrets scanner captures; basic
+  authentication in a curl command; a password in the userinfo of a URL of any
+  scheme; a credential in the query of a URL; and the literal key of a call
+  that signs or verifies a token (the second argument, or `key=` / `secret=`,
+  of `decode`, `encode`, `verify` or `sign` on a token library). Only the
+  credential changes: a line with none is published byte for byte as before,
+  option and algorithm names included. The fingerprint and the occurrences are
+  the ones the line as written gives, so baselines, ignore rules and tracked
+  issues keep matching. The published `sink` of a finding that held a
+  credential now differs from the one an earlier release published for it, and
+  that finding's fingerprint cannot be recomputed from the published report.
+  `fendix report` applies the same replacement to a stored report it renders,
+  so one written by an earlier release comes out with these credentials
+  replaced; the stored file is not rewritten.
+  Not covered: a credential the 200-character cut divides, a token key wrapped
+  in a call (`bytes("…")`, an environment default), and any form no pattern
+  reads. See `docs/checks/secrets.md`, "A credential in another analyzer's
+  finding".
+- **A saved baseline carries the report's text.** `--save-baseline` wrote the
+  findings before the values the scan authenticated with (`--auth`) were
+  removed from them, and with every source line as the analyzers wrote it. A
+  baseline file, which is usually committed, could so hold a scan credential
+  that a finding's evidence quoted, and each credential named above. It now
+  carries the text the report does. A baseline is read by its occurrence
+  fingerprints, which do not change: an existing baseline keeps matching, and
+  saving it again replaces its text.
+- **A credential beside a matched one is redacted in the secrets scanner's own
+  evidence.** Evidence is a window over the line, and only what a pattern
+  matched was replaced in it. Two credentials stand beside a match with no name
+  a pattern reads, and were printed: the secret half of an AWS key pair written
+  as a tuple or as the arguments of a call (`("AKIA…", "…")`), beside the
+  redacted key id; and the `private_key` of a service-account document on one
+  line when it is not a PEM block. Both are now redacted with the match.
+  Neither is reported as a finding of its own, as before.
 - **Every credential property of a JDBC connection string is redacted.** The
   database-URL finding redacted the `password=` property of a JDBC connection
-  string and left its other properties as written, so v3.8.3 and the releases
-  before it printed `sslpassword=VALUE`, `trustCertificateKeyStorePassword=VALUE`
-  or `token=VALUE` in full in the finding's evidence. A property named for a
+  string and left its other properties as written, so it printed
+  `sslpassword=VALUE`, `trustCertificateKeyStorePassword=VALUE` or
+  `token=VALUE` in full in the finding's evidence. A property named for a
   credential is now redacted like the password, before the matched password
   or after it, by the names v3.8.3 redacts in the query of a
   `user:password@host` URL. A path to a key file (`sslkey=`) and a lookup
-  (`${SSL_PASSWORD}`) are left. What matches, and the finding's fingerprint
-  and status, do not change: a JDBC connection string with no `password=`
-  property is still not reported, whatever else it carries. A report an
-  earlier release made from such a connection string can hold those
-  credentials in the clear.
+  (`${SSL_PASSWORD}`) are left. A JDBC connection string with no `password=`
+  property is still not reported, whatever else it carries.
 
 ## [3.8.3] - 2026-12-29
 

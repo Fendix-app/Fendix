@@ -722,6 +722,11 @@ func newReportCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("loading %s: %w", inputPath, err)
 			}
+			// The input can be a report an earlier release wrote, or stored
+			// findings: a credential on a line another analyzer published is
+			// replaced in what is rendered, as a scan replaces it in its own
+			// report. The stored identity is passed through.
+			report.Findings = engine.RedactPublishedText(report.Findings)
 
 			var w io.Writer = os.Stdout
 			if outputPath != "" {

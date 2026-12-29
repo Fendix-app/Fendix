@@ -489,8 +489,10 @@ in place of the whole literal:
   neither `evidence` nor `sink` is read.
 
 Text outside a literal is kept as written, a trailing comment included. Every
-other category keeps its line as written: there the literal is a route path or
-a query, which is what the finding is about.
+other category keeps its literals: there the literal is a route path or a query,
+which is what the finding is about. A credential on such a line is replaced all
+the same, and only the credential: see
+[A credential in another analyzer's finding](secrets.md#a-credential-in-another-analyzers-finding).
 
 ## References
 
