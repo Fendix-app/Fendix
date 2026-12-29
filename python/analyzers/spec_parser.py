@@ -21,6 +21,23 @@ import yaml
 # the engine. GitHub's own OpenAPI spec is ~12 MB, so 50 MB leaves headroom.
 _MAX_SPEC_BYTES = 50 * 1024 * 1024  # 50 MB
 
+# The UTF-8 byte-order mark as it reads once the bytes are decoded. Some
+# editors and exporters, mostly on Windows, put it at the start of a text file.
+_BYTE_ORDER_MARK = "\ufeff"
+
+
+def _without_byte_order_mark(text: str) -> str:
+    """Return *text* without one leading byte-order mark.
+
+    The mark is not part of the document, but ``json.loads`` refuses a string
+    that starts with it, so a marked JSON spec was reported as unparseable
+    while the same document without the mark was read. Only one mark is
+    dropped, and only at the very start: a second one, or one further in, is
+    content. The Go crawler does the same for the copy it reads
+    (``trimSpecBOM`` in internal/scanner/crawler.go).
+    """
+    return text.removeprefix(_BYTE_ORDER_MARK)
+
 
 class _HTTPSOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Redirect handler that refuses to follow a redirect off ``https://``.
@@ -416,6 +433,8 @@ class SpecParser:
                 raise ValueError(f"spec too large (> {_MAX_SPEC_BYTES} bytes): {src}")
             text = path.read_text(encoding="utf-8")
             is_json = path.suffix == ".json"
+        # One place for both sources, so a file and a URL cannot drift apart.
+        text = _without_byte_order_mark(text)
         if is_json:
             result = json.loads(text)
         else:

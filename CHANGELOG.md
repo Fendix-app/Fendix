@@ -7,6 +7,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **PDF report: text stays on the page and inside its own cell.** Every
+  section heading (`Executive Summary`, `Findings`, `Remediation Plan`,
+  `Appendix: Scan Metadata`) started at the right margin and ran off the
+  page, because the classification banner left the cursor there, and a
+  findings table that continued on a new page printed its first row over the
+  banner. A title longer than its column was printed over the location, and
+  the location over the confidence. The location was cut at 40 characters,
+  so a longer path lost its file name and line, and for a MEDIUM, LOW or
+  INFO finding the PDF had them nowhere else. Every dash, ellipsis and
+  middle dot was shown as two or three accented characters (`â€”`), because
+  the PDF's built-in fonts were handed UTF-8. Now headings start at the left
+  margin, and the table's column headings are repeated on each page it
+  continues on. A finding is a row of ID, severity, title and confidence
+  with its location on a line of its own under it, as wide as the table.
+  Titles and locations are wrapped, not cut; a path breaks after a `/`, so
+  its file name and line stay in one piece; a row is never split across two
+  pages. The cover, the top findings, the remediation plan and the appendix
+  wrap the same way, so a long target, fix text or coverage detail no longer
+  leaves the page. Text is converted to the encoding of the built-in fonts
+  (Windows-1252), which covers Western European letters and the usual
+  punctuation. Signs outside it are spelled out (`→` as `->`, `≥` as `>=`).
+  Any other character, such as Arabic or Chinese text or an emoji, is
+  printed as `?`, one per character, and the appendix then says what the
+  question marks are; showing those scripts needs an embedded font, which
+  this fix does not add. What is still shortened, ending in `…`: a
+  classification banner longer than one line, a table cell beyond eight
+  lines, a location beyond twelve, and the two lines of each top finding in
+  the executive summary, as before. The PDF is longer for the same report (a
+  report of 288 findings went from 20 pages to 32). Its sections, the
+  findings and their order are unchanged, and so are the JSON, HTML and
+  SARIF reports.
+- **PDF report: a finding reported at several places says how many.** The
+  PDF showed a grouped finding's first location and nothing else, so a
+  finding at 24 places read like a finding at one. The location now ends in
+  `(+23 more locations)`, in the findings table and in the remediation plan,
+  and a line above the table says that the HTML, JSON and SARIF reports list
+  every place. The number counts distinct places other than the one shown,
+  the same number the HTML report gives as `(+N more)`; two occurrences on
+  one line are one place. The PDF still does not list the other places.
+- **Arabic HTML report: code, paths and other left-to-right text keep their
+  order.** The Arabic page (`--lang ar`) is right-to-left, and what a finding
+  shows was laid out the same way, so the browser moved the punctuation at
+  the ends of a line to the other side. `if (!"admin".equals(role)) {` was
+  shown with its brace first and `token = "abc"` with its closing quote
+  first; a fix text began with its full stop; `--enable-active not set` read
+  `enable-active not set--`; the scan's start time was shown back to front
+  (`UTC 0000+ ... 29-12-2026`); and a path with a folder named in Arabic had
+  its parts in reverse. In a report of 288 findings, 46 evidence lines were
+  shown with their end before their start. The file held the right text;
+  only its display was wrong. Each such value is now marked left-to-right
+  and isolated from the text around it (`<bdi dir="ltr">`, or `dir="ltr"` on
+  the element it already had): the evidence, the location and the list of
+  locations, the dataflow steps, id, severity, source, confidence, status,
+  category, references and line of a finding, the subtitle, the start time,
+  duration, mode and version, and the analyzer, state, reason and detail of
+  the coverage table. A finding's title and fix use `dir="auto"`, so English
+  reads left to right and a title or fix written in Arabic stays right to
+  left. The Arabic labels, the alignment and the layout of the page are
+  unchanged; the parts of a finding's source line (`whitebox`, `HIGH`, the
+  status) now follow one another from the right, as the rest of the page
+  does. The English report carries the same markup, which does nothing to
+  left-to-right text: it shows the same text in the same place. Two things
+  to know: a title or fix that begins in Arabic or Hebrew is now laid out
+  right to left in the English report as well, and a script that looked for
+  a label and its value as one string in the HTML source (`Mode: whitebox`)
+  now finds an element between them. The JSON, SARIF and PDF reports are
+  unchanged.
+- **An API description that starts with a byte-order mark is read.** Some
+  editors and exporters, mostly on Windows, put the three-byte UTF-8
+  byte-order mark at the start of a file. A JSON OpenAPI or Swagger document
+  saved that way and given with `--spec` was refused, and the scan went on
+  without it: `spec` was recorded `failed` / `input_error` with `parsing
+  JSON spec: invalid character '\ufeff' looking for beginning of value`,
+  coverage was incomplete, the endpoints only the document names were not
+  scanned, and a scan with no other source of endpoints ended with `no
+  endpoints discovered` (exit 2). This held for a `.json` file and for a URL
+  that ends in `.json` or answers with a JSON content type. The Python spec
+  check (`auth`, in a scan with `--code`) refused the same document and
+  reported one `SEC-SPEC-PARSE` finding, `OpenAPI spec could not be parsed`,
+  in place of the document's findings. One mark at the very start is now
+  dropped before the document is read, for a file and for a URL, for JSON
+  and for YAML, by the crawler and by the spec check, so a marked document
+  gives the endpoints and findings of the same document without the mark.
+  For such a document `spec` is now `ok`, its endpoints are scanned,
+  `SEC-SPEC-PARSE` is gone and the document's own `SEC-SPEC-*` findings are
+  reported, so the scan can report findings it did not before, and its exit
+  code follows them. A marked YAML document was read already, and still is.
+  Nothing changes for a document without a mark. Only the UTF-8 mark is
+  handled, and only one, at the start: a second mark, or one further in, is
+  content, so a JSON document that starts with two is still refused. The
+  size limit, the report schema, fingerprints and what each check looks for
+  are unchanged.
+
 ## [3.8.3] - 2026-12-29
 
 A precision patch for Python code, with one redaction fix:

@@ -274,3 +274,127 @@ class TestRemoteSpecHardening:
         findings: list[dict] = []
         SpecParser("http://api.example.com/openapi.yaml").check_auth(findings.append)
         assert any(f["id"] == "SEC-SPEC-PARSE" for f in findings)
+
+
+# ---------------------------------------------------------------------------
+# A document that starts with a UTF-8 byte-order mark is the same document.
+# Some editors and exporters, mostly on Windows, write the mark; the reader
+# drops it for a file and for a URL, for JSON and for YAML.
+# ---------------------------------------------------------------------------
+
+_BOM = b"\xef\xbb\xbf"
+
+_BOM_DOC = {
+    "openapi": "3.0.3",
+    "info": {"title": "Orders", "version": "1.0"},
+    "servers": [{"url": "http://api.example.com"}],
+    "paths": {
+        "/orders": {
+            "get": {"responses": {"200": {"description": "ok"}}},
+            "post": {"responses": {"201": {"description": "created"}}},
+        },
+        "/orders/{id}": {"get": {"responses": {"200": {"description": "ok"}}}},
+    },
+}
+_BOM_JSON = json.dumps(_BOM_DOC).encode("utf-8")
+_BOM_YAML = yaml.safe_dump(_BOM_DOC, sort_keys=False).encode("utf-8")
+
+
+def _read_spec(source: str, body: bytes | None = None, content_type: str = "") -> tuple[list, list]:
+    """Read one document and return (finding ids and titles, endpoints).
+
+    *source* is a file path, or an https:// URL answered with *body* and
+    *content_type* by a stand-in for the HTTP client.
+    """
+    from unittest.mock import MagicMock, patch
+
+    from analyzers import spec_parser as sp
+
+    fake_resp = MagicMock()
+    fake_resp.read.side_effect = lambda n: (body or b"")[:n]
+    fake_resp.headers.get.return_value = content_type
+    fake_resp.__enter__.return_value = fake_resp
+    fake_resp.__exit__.return_value = False
+    fake_opener = MagicMock()
+    fake_opener.open.return_value = fake_resp
+
+    findings: list[dict] = []
+    with patch.object(sp.urllib.request, "build_opener", return_value=fake_opener):
+        SpecParser(source).check_auth(findings.append)
+        try:
+            endpoints = [(e["method"], e["path"]) for e in SpecParser(source).get_endpoints()]
+        except ValueError as exc:
+            endpoints = [("unreadable", str(exc))]
+    return [(f["id"], f["title"]) for f in findings], endpoints
+
+
+class TestByteOrderMark:
+    @pytest.mark.parametrize(
+        ("name", "body"),
+        [
+            ("spec.json", _BOM_JSON),
+            ("spec.yaml", _BOM_YAML),
+            ("spec.yml", _BOM_YAML),
+            ("spec", _BOM_JSON),
+        ],
+        ids=["json", "yaml", "yml", "json without a suffix"],
+    )
+    def test_file_reads_the_same_with_and_without_the_mark(
+        self, tmp_path: Path, name: str, body: bytes
+    ) -> None:
+        plain_dir = tmp_path / "plain"
+        marked_dir = tmp_path / "marked"
+        plain_dir.mkdir()
+        marked_dir.mkdir()
+        (plain_dir / name).write_bytes(body)
+        (marked_dir / name).write_bytes(_BOM + body)
+
+        plain = _read_spec(str(plain_dir / name))
+        marked = _read_spec(str(marked_dir / name))
+
+        assert len(plain[1]) == 3, plain
+        assert "SEC-SPEC-PARSE" not in {fid for fid, _ in plain[0]}
+        assert plain[0], "the document should give at least one finding to compare"
+        assert marked == plain
+
+    @pytest.mark.parametrize(
+        ("url", "content_type", "body"),
+        [
+            ("https://api.example.com/openapi.json", "text/plain", _BOM_JSON),
+            ("https://api.example.com/spec", "application/json", _BOM_JSON),
+            ("https://api.example.com/spec", "text/plain", _BOM_JSON),
+            ("https://api.example.com/openapi.yaml", "application/yaml", _BOM_YAML),
+            ("https://api.example.com/spec", "application/yaml", _BOM_YAML),
+        ],
+        ids=[
+            "json by suffix",
+            "json by content type",
+            "json with neither",
+            "yaml by suffix",
+            "yaml by content type",
+        ],
+    )
+    def test_url_reads_the_same_with_and_without_the_mark(
+        self, url: str, content_type: str, body: bytes
+    ) -> None:
+        plain = _read_spec(url, body, content_type)
+        marked = _read_spec(url, _BOM + body, content_type)
+
+        assert len(plain[1]) == 3, plain
+        assert "SEC-SPEC-PARSE" not in {fid for fid, _ in plain[0]}
+        assert plain[0], "the document should give at least one finding to compare"
+        assert marked == plain
+
+    def test_only_one_leading_mark_is_dropped(self, tmp_path: Path) -> None:
+        """Two marks are not a mark and a document: the second one is content,
+        and JSON does not allow it there."""
+        spec = tmp_path / "two-marks.json"
+        spec.write_bytes(_BOM + _BOM + _BOM_JSON)
+        findings, _ = _read_spec(str(spec))
+        assert [fid for fid, _ in findings] == ["SEC-SPEC-PARSE"]
+
+    def test_a_mark_inside_the_document_is_kept(self, tmp_path: Path) -> None:
+        doc = dict(_BOM_DOC, info={"title": "Or\ufeffders", "version": "1.0"})
+        spec = tmp_path / "mark-later.json"
+        spec.write_bytes(_BOM + json.dumps(doc, ensure_ascii=False).encode("utf-8"))
+        assert SpecParser(str(spec)).load()["info"]["title"] == "Or\ufeffders"

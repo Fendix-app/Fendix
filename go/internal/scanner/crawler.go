@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -424,8 +425,26 @@ func (c *Crawler) fromSpec(ctx context.Context) ([]Endpoint, error) {
 // the orthogonal "just a huge document" case.)
 const maxSpecBytes = 50 << 20 // 50 MB
 
+// utf8BOM is the UTF-8 byte-order mark: three bytes some editors and
+// exporters, mostly on Windows, put at the start of a text file.
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// trimSpecBOM drops one byte-order mark from the start of a spec. The mark
+// is not part of the document, and encoding/json refuses it ("invalid
+// character '\ufeff' looking for beginning of value" in the words of Go
+// 1.27.5, the release toolchain; Go 1.26.6 names the mark's first byte
+// instead, 'ï'), so a JSON spec that began with one was read as broken and
+// none of its endpoints were scanned. Both branches of loadSpec call it as
+// soon as the document is read, before the format is decided: the
+// first-byte check in fetchSpec must see "{", not the mark. (yaml.v3 skips
+// a mark by itself; dropping it here keeps the two formats the same.)
+func trimSpecBOM(data []byte) []byte {
+	return bytes.TrimPrefix(data, utf8BOM)
+}
+
 // loadSpec reads a spec from either a local file path or an HTTP/HTTPS URL.
-// Returns the raw bytes and whether the format is JSON (vs YAML).
+// Returns the document's bytes, without a leading byte-order mark, and
+// whether the format is JSON (vs YAML).
 //
 // Format detection is layered: explicit .json/.yaml suffix first, then
 // HTTP Content-Type header, finally first non-whitespace byte ('{' or '[' = JSON).
@@ -454,7 +473,7 @@ func (c *Crawler) loadSpec(ctx context.Context, src string) (data []byte, isJSON
 	if int64(len(data)) > maxSpecBytes {
 		return nil, false, fmt.Errorf("spec file too large (>%d bytes): %s", maxSpecBytes, src)
 	}
-	return data, strings.HasSuffix(lower, ".json"), nil
+	return trimSpecBOM(data), strings.HasSuffix(lower, ".json"), nil
 }
 
 // fetchSpec downloads a spec from an HTTP/HTTPS URL using the crawler's HTTP
@@ -484,6 +503,7 @@ func (c *Crawler) fetchSpec(ctx context.Context, src string) (data []byte, isJSO
 	if int64(len(body)) > maxSpecBytes {
 		return nil, false, fmt.Errorf("spec too large (>%d bytes) from %s", maxSpecBytes, src)
 	}
+	body = trimSpecBOM(body)
 
 	// Format detection: URL suffix > Content-Type > first non-whitespace byte.
 	lowerSrc := strings.ToLower(src)
