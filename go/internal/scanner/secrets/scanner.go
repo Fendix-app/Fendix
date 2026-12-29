@@ -203,6 +203,9 @@ var patterns = []pattern{
 		cwe:           "CWE-798",
 		leftBoundary:  boundaryUpperDigit,
 		rightBoundary: boundaryUpperDigit,
+		// The secret half of the pair, when it stands beside the key id with
+		// no name AWS_SECRET_KEY reads: redacted, not reported.
+		furtherSpans: awsSecretBesideSpans,
 	},
 	{
 		// Recognises both the canonical `aws_secret_access_key = "..."`
@@ -417,6 +420,9 @@ var patterns = []pattern{
 		// signature, not a credential. Redacting it would destroy the only
 		// triage signal the finding carries and hide nothing.
 		valueGroup: valueGroupNone,
+		// The document's private key on the same line is another matter, and
+		// PRIVATE_KEY redacts it only when it is a PEM block.
+		furtherSpans: gcpPrivateKeySpans,
 	},
 }
 
