@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finding's fingerprint, severity, status or confidence: a `secrets` finding
   is keyed on its rule and file, and neither field is read. Every other
   category keeps its line as written.
+- **Every credential property of a JDBC connection string is redacted.** The
+  database-URL finding redacted the `password=` property of a JDBC connection
+  string and left its other properties as written, so v3.8.3 and the releases
+  before it printed `sslpassword=VALUE`, `trustCertificateKeyStorePassword=VALUE`
+  or `token=VALUE` in full in the finding's evidence. A property named for a
+  credential is now redacted like the password, before the matched password
+  or after it, by the names v3.8.3 redacts in the query of a
+  `user:password@host` URL. A path to a key file (`sslkey=`) and a lookup
+  (`${SSL_PASSWORD}`) are left. What matches, and the finding's fingerprint
+  and status, do not change: a JDBC connection string with no `password=`
+  property is still not reported, whatever else it carries. A report an
+  earlier release made from such a connection string can hold those
+  credentials in the clear.
 
 ## [3.8.3] - 2026-12-29
 

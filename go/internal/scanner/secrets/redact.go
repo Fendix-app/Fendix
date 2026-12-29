@@ -107,6 +107,13 @@ func lineSecretSpans(ix *lineIndex, active []pattern, matches [][][]int, extra .
 	// cannot see.
 	spans := append([][2]int(nil), extra...)
 	for i := range active {
+		if active[i].furtherSpans != nil {
+			for _, sp := range active[i].furtherSpans(ix, matches[i]) {
+				if sp[1] > sp[0] {
+					spans = append(spans, sp)
+				}
+			}
+		}
 		for _, sub := range matches[i] {
 			if active[i].valueSpans != nil {
 				// Every span, not only the first: a later password property
@@ -114,13 +121,6 @@ func lineSecretSpans(ix *lineIndex, active []pattern, matches [][][]int, extra .
 				for _, sp := range active[i].valueSpans(line, sub) {
 					if sp[1] > sp[0] {
 						spans = append(spans, sp)
-					}
-				}
-				if active[i].furtherSpans != nil {
-					for _, sp := range active[i].furtherSpans(ix, sub) {
-						if sp[1] > sp[0] {
-							spans = append(spans, sp)
-						}
 					}
 				}
 				continue

@@ -34,7 +34,9 @@ import (
 //   - Every further password= property of the same connection string is
 //     returned as a span too: FindAll resumes after the first match and only
 //     restarts at a new `jdbc:`, so a second password in one URL was never
-//     matched and was published in full.
+//     matched and was published in full. A property with another name that
+//     holds a credential (sslpassword=, token=) is a further span, which
+//     jdbcPropertySpans returns.
 //
 // The match itself, and so detection, is unchanged; only the redacted extent
 // grows. The first span starts where the capture does, so the identifier and
@@ -82,13 +84,102 @@ func connectionStringSpans(line string, sub []int) [][2]int {
 	return spans
 }
 
-// queryCredentialRE matches a credential in the query of a URL: a property
-// named for one (sslpassword=), or one inside a property's value
+// queryCredentialRE matches a credential in the query of a URL, or among the
+// properties of a JDBC connection string: a property named for one
+// (sslpassword=), or one inside a property's value
 // (authMechanismProperties=AWS_SESSION_TOKEN:...). pass and auth name one as a
 // whole word (pass=, db_pass=, x-auth=), not as the end of another (bypass=,
 // oauth=) or the start of one (authSource=). A path to a key file (sslkey=) is
 // not a credential. The match ends where the value starts.
 var queryCredentialRE = regexp.MustCompile(`(?i)[?&;=,](?:[\w.\-]*(?:password|passwd|pwd|passphrase|secret|token|(?:access|account|api|secret|shared)[_\-]?key)|(?:[\w.\-]*[_.\-])?(?:pass|auth))[=:]`)
+
+// connectionFurtherSpans returns the credentials of a window's connection
+// strings that are not the password the rule matched: those in the query of a
+// userinfo URL (connectionQuerySpans) and those in the other properties of a
+// JDBC connection string (jdbcPropertySpans). subs holds the rule's matches in
+// the window, in order.
+func connectionFurtherSpans(ix *lineIndex, subs [][]int) [][2]int {
+	var spans [][2]int
+	read := 0 // how far the properties of the window's JDBC strings were read
+	for _, sub := range subs {
+		switch {
+		case len(sub) >= 4 && sub[2] >= 0:
+			spans = append(spans, connectionQuerySpans(ix, sub)...)
+		case len(sub) >= 6 && sub[4] >= 0:
+			spans, read = jdbcPropertySpans(ix, sub, read, spans)
+		}
+	}
+	return spans
+}
+
+// jdbcPropertySpans appends the values of the properties of one JDBC
+// connection string that are named for a credential (queryCredentialRE):
+// sslpassword=, trustCertificateKeyStorePassword=, token=. The rule matches
+// password= only, so these were published in full, before the matched password
+// and after it. The matched password itself is connectionStringSpans' to
+// return and is left out.
+//
+// The properties are read from the start of the match to the end of the
+// connection string, which is where connectionStringSpans ends it: the quote
+// that closes its string literal, whitespace that starts another connection
+// string, or the end of the window. A value ends as a password does
+// (propertyValueEnd), and never runs into the matched password.
+//
+// read is how far an earlier connection string of the window was read, and the
+// result is how far this one has been. Nothing is read twice: a connection
+// string in no literal ends at whitespace only, so on a line of thousands of
+// them with none in between each one reaches the end of the window, and
+// reading each to its end cost the window its matches times its bytes. A
+// property of a later connection string that an earlier one reached is given
+// the earlier one's reading of where its value ends, which is the longer one.
+func jdbcPropertySpans(ix *lineIndex, sub []int, read int, spans [][2]int) ([][2]int, int) {
+	line := ix.line
+	if read >= len(line) {
+		return spans, read
+	}
+	start := sub[4]
+	var quote byte
+	if open := ix.enclosingQuoteBefore(start); open >= 0 {
+		quote = line[open]
+	}
+	end := propertyValueEnd(line, start, quote)
+	if end < sub[5] {
+		end = sub[5]
+	}
+	stop := connectionStringEnd(line, end, quote)
+	pos := sub[0]
+	if pos < read {
+		pos = read
+	}
+	for pos < stop {
+		m := queryCredentialRE.FindStringIndex(line[pos:stop])
+		if m == nil {
+			break
+		}
+		vs := pos + m[1]
+		pos = vs
+		if vs >= start && vs <= end {
+			pos = end // the matched password
+			continue
+		}
+		if vs >= stop || strings.IndexByte("$&;\"' \t", line[vs]) >= 0 {
+			continue // empty, or an interpolation the rule does not report
+		}
+		ve := propertyValueEnd(line, vs, quote)
+		if ve > stop {
+			ve = stop
+		}
+		if vs < start && ve > start {
+			ve = start
+		}
+		spans = append(spans, [2]int{vs, ve})
+		pos = ve
+	}
+	if stop > read {
+		read = stop
+	}
+	return spans, read
+}
 
 // connectionQuerySpans returns the credentials in the query of a userinfo URL
 // (?sslpassword=VALUE). They are part of the match, and were published in full.

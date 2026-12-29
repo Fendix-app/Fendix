@@ -126,11 +126,12 @@ type pattern struct {
 	// password property later in the same URL; see connectionStringSpans).
 	// It never changes what matches, only what is redacted.
 	valueSpans func(line string, sub []int) [][2]int
-	// furtherSpans, when set, returns credential spans of a match that only
-	// the redaction needs and that depend on the string literals of the
-	// window (connectionQuerySpans). Like valueSpans it never changes what
-	// matches.
-	furtherSpans func(ix *lineIndex, sub []int) [][2]int
+	// furtherSpans, when set, returns credential spans that only the
+	// redaction needs and that depend on the string literals of the window
+	// (connectionFurtherSpans). It is given every match of the pattern in the
+	// window at once, in order, so that what one match has read the next does
+	// not read again. Like valueSpans it never changes what matches.
+	furtherSpans func(ix *lineIndex, subs [][]int) [][2]int
 	// lineAnchored marks a pattern whose regex is anchored to the start of the
 	// line (^). On a line longer than a window only the first window starts
 	// at the line start, so the later windows skip it.
@@ -334,7 +335,7 @@ var patterns = []pattern{
 		severity:     models.SeverityHigh,
 		cwe:          "CWE-214",
 		valueSpans:   connectionStringSpans,
-		furtherSpans: connectionQuerySpans,
+		furtherSpans: connectionFurtherSpans,
 	},
 	{
 		id:    "GITHUB_TOKEN",
