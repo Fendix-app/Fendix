@@ -350,6 +350,14 @@ Credential material is now replaced at capture time with a deterministic marker:
   other in the clear inside the neighbour's window, and a one-line PEM (the
   shape of a Google service-account JSON) shipped the whole key body, because
   `PRIVATE_KEY` matches only the armour header.
+- **Covers two credentials that stand beside a match with no name a pattern
+  reads.** The secret half of an AWS key pair written as a tuple or as the
+  arguments of a call (`("AKIA…", "wJalr…")`): a token of exactly 40 base64
+  characters with an upper-case letter, a lower-case letter and a digit, on a
+  line with an access key id. And the `private_key` of a service-account
+  document on one line when it is not a PEM block. Both are redacted with the
+  match and neither is reported: the rule, its findings and their identifiers
+  are what they were.
 - **Retained signal is deliberate and tested:** the PEM header, a connection
   string's scheme / user / host, the `"type": "service_account"` signature, and
   the assignment's variable name all survive.
@@ -361,6 +369,104 @@ Credential material is now replaced at capture time with a deterministic marker:
 > line/column coordinates, severity, and decision fields are excluded, so
 > capture-time redaction does not re-key `.fendix-ignore` rules or baseline
 > entries.
+
+## A credential in another analyzer's finding
+
+The secrets scanner redacts what it matched in its own finding. A Semgrep rule
+outside the `secrets` category and the Python analyzer report something else
+about a line (an injection, a token decoded without verification) and publish
+the line they found, which can hold a credential the scanner redacted one
+finding further down, or one it has no rule for.
+
+Before a report is written, every finding has the credentials in its source
+text replaced by the same marker, in `evidence`, in `sink` and in each
+`taint_chain[].expr`. The scanner's own finding gets the replacement too, on
+top of what it redacted when it read the line:
+
+- **Whatever a pattern of the secrets scanner captures in that text**, reported
+  or not: a database URL's password, a key in a known format, a password
+  assignment.
+- **Three forms that carry a credential in a line of code** and that the scanner
+  reports no finding for: basic authentication in a curl command
+  (`curl -u name:PASSWORD`), a password in the userinfo of a URL of any scheme,
+  and a credential in the query of a URL (a property named for one:
+  `password=`, `sslpassword=`, `token=`, `secret=`, `api_key=`).
+- **The literal key of a call that signs or verifies a token**: the second
+  argument, or `key=` / `secret=`, of `decode`, `encode`, `verify` or `sign`
+  called on a token library (`jwt.decode`, `jose.jwt.encode`,
+  `jsonwebtoken.verify`), when that argument opens with a string literal. For a
+  finding of one of the engine's own JWT rules the call is also read by its
+  bare name (`from jwt import decode`).
+
+```json
+{
+  "rule_id": "python.ast/PY_JWT_WEAK",
+  "evidence": "return jwt.decode(token, \"[REDACTED len=16 sha256:9f5a8739...]\", options={\"verify_signature\": False})",
+  "sink": "return jwt.decode(token, \"[REDACTED len=16 sha256:9f5a8739...]\", options={\"verify_signature\": False})"
+}
+```
+
+- **Only the credential changes.** A line with none is published byte for byte
+  as the analyzer wrote it: an option name, an algorithm name, a route path and
+  a query stay, and so does a key that is a name or a lookup
+  (`os.environ["JWT_SECRET"]`).
+- **Identity does not move.** The fingerprint and the occurrences are stamped
+  from the text as written, before the replacement, so a baseline, a
+  fingerprint ignore rule and a tracked issue made by an earlier release keep
+  matching. The fingerprint of a code finding reads its `sink`, so for a finding
+  whose sink held a credential it cannot be recomputed from the published
+  report: use the `fingerprint` the report carries. A consumer that compares the
+  `sink` text of two reports sees that one finding's sink differ between a
+  report of an earlier release and a report of this one.
+- **The same text in every output.** The JSON, SARIF, HTML and PDF reports and a
+  baseline written with `--save-baseline` carry it.
+- **`fendix report` replaces them too.** It renders a stored report, which can
+  be one an earlier release wrote with each line as its analyzer found it. The
+  credential is replaced in what is rendered; the stored file is not rewritten,
+  and the fingerprints in it are passed through. See
+  [A stored report rendered again](#a-stored-report-rendered-again).
+- **An imported result** (`fendix import`) is another tool's text. The patterns
+  and the three forms apply to it; a call by its bare name is not read as a
+  token call.
+
+What this does not cover:
+
+- A credential that the 200-character cut of a Semgrep line divides is replaced
+  only if what is left of it still has its shape.
+- A token key that a call wraps (`bytes("…")`, an environment default) and a
+  credential in a form no pattern reads are published as written.
+- A report an earlier release made is not rewritten. It can hold these values in
+  the clear, and so can anything copied from it; rendering it again with
+  `fendix report` replaces them in the new rendering only.
+- A token call is read 4 KiB into its arguments.
+
+### A stored report rendered again
+
+`fendix report` renders a stored report as JSON, HTML, SARIF or PDF. The report
+can be one that v3.8.3 or an earlier release wrote. What is rendered from it
+carries the text a scan of this release publishes:
+
+- **Another analyzer's finding**: the credentials on its line replaced, as
+  above.
+- **A finding of a Semgrep `secrets` rule** whose match is the statement a
+  credential is in: the statement with its literals replaced. See
+  [Evidence of a `secrets` rule](semgrep.md#evidence-of-a-secrets-rule).
+- **The secrets scanner's own finding**: a credential that stood beside the
+  match is replaced with it. That is the secret half of an AWS key pair in the
+  evidence of an access key id, a `private_key` that is not a PEM block in the
+  evidence of a service-account document, another credential property of a
+  JDBC connection string, and the three forms above.
+
+What an earlier release stored was cut to its window, or at 200 characters,
+before anything was replaced. A value the cut divided is replaced up to the
+cut, and its marker describes what was left of it, not the whole value. A
+stored Semgrep finding is known by its `source_tier`; one with none is read as
+another analyzer's.
+
+Rendering is stable. A report this release wrote, rendered as JSON, comes out
+byte for byte as it went in, and so does one that was already rendered. The
+stored file is never rewritten, and the fingerprints and occurrences in it are
+passed through unchanged.
 
 ## Fixture-shaped values (v2.0)
 

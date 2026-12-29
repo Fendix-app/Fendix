@@ -1101,7 +1101,10 @@ func (o *Orchestrator) finalize(evid []evidence.Evidence, meta reporters.ScanMet
 	// nothing — the next diff run would then report every finding as
 	// "new". Consistent with the --ignore parse-failure handling above.
 	if o.cfg.SaveBaselinePath != "" {
-		if err := SaveBaseline(findings, o.cfg.SaveBaselinePath); err != nil {
+		// The file is committed, so it carries the text the report does: no
+		// credential from a line of source, no value the scan authenticated
+		// with. It is read by the occurrence identities, which stay.
+		if err := SaveBaseline(o.publishedFindings(findings), o.cfg.SaveBaselinePath); err != nil {
 			slog.Error("failed to save baseline — check that the directory exists and is writable", "error", err)
 			fmt.Fprintf(os.Stderr, "fendix: cannot save --save-baseline to %s: %v\n", o.cfg.SaveBaselinePath, err)
 			return nil, nil, 2
@@ -1151,8 +1154,10 @@ func (o *Orchestrator) finalize(evid []evidence.Evidence, meta reporters.ScanMet
 		}
 	}
 
-	// 11. Sanitize credentials from findings before rendering
-	findings = reporters.SanitizeFindings(findings, o.cfg.Auth, o.cfg.AuthUser2)
+	// 11. Replace credentials in the findings before rendering: those on a
+	// line of source another analyzer published, and the values the scan
+	// authenticated with. Identity was stamped at 5.5 and is not recomputed.
+	findings = o.publishedFindings(findings)
 
 	// 12. Render report
 	if err := o.renderReport(findings, meta); err != nil {

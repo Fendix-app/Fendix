@@ -116,6 +116,12 @@ lists only its new occurrences.
 It records every surviving occurrence. The file is also valid input to
 `fendix verify --baseline`.
 
+The findings in it carry the text the report carries: a credential on a line of
+source, and a value the scan authenticated with (`--auth`), are replaced as
+they are in the report. Matching reads the occurrence fingerprints, which the
+replacement does not touch. A baseline saved by v3.8.3 or an earlier release
+holds the findings' text as the analyzers wrote it; save it again to replace it.
+
 `--baseline` accepts:
 
 | Input | How it is matched |

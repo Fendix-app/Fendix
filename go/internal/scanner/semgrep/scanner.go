@@ -11,7 +11,9 @@
 //   - Confidence: rule metadata.confidence; default MEDIUM.
 //   - Category: rule metadata.category; default "code".
 //   - References: rule metadata.cwe (string or list).
-//   - Evidence: matched source lines, truncated at 200 chars + "...".
+//   - Evidence: matched source lines, truncated at 200 chars + "...". A rule
+//     of category "secrets" whose match is the statement a credential is in
+//     publishes the line with every string literal replaced (secretsline.go).
 //   - A bounded stage (round 4, R-008; budget.go, plan.go): --jobs from the
 //     cgroup CPU quota, --max-memory from the cgroup memory limit, a total
 //     wall budget of DefaultWall (300 s) for every invocation together, a
@@ -1709,10 +1711,11 @@ func mapResult(r *semgrepResult, absRoot string) (evidence.Evidence, bool) {
 	//
 	// The line is on disk, at a path and line number semgrep does send, so we
 	// read it rather than depending on what semgrep chose to hand back.
-	snippet := strings.TrimSpace(r.Extra.Lines)
-	if snippet == "" || snippet == semgrepRedactedLines {
-		snippet = readSourceLine(r.Path, r.Start.Line)
+	source := strings.TrimSpace(r.Extra.Lines)
+	if source == "" || source == semgrepRedactedLines {
+		source = readSourceLine(r.Path, r.Start.Line)
 	}
+	snippet := source
 	if len(snippet) > evidenceMaxLen {
 		snippet = snippet[:evidenceMaxLen] + "..."
 	}
@@ -1744,6 +1747,19 @@ func mapResult(r *semgrepResult, absRoot string) (evidence.Evidence, bool) {
 		sink = taintRuleSink(r)
 	}
 
+	// A secrets rule's match is the statement a credential sits in. The line
+	// is read above for what it is (the fixture test, the rule's identity);
+	// what the finding publishes carries no literal from it but a name that
+	// indexes a mapping. The bindings go too: one of them is the literal, and
+	// a value with no punctuation reads as an identifier. See secretsLine. A
+	// rule of the category that names an operation is published as any other
+	// rule is (operationRules).
+	shown := snippet
+	if statementRule(resolveCategory(r), ruleID) {
+		shown, sink = secretsLine(source)
+		symbol = ""
+	}
+
 	ev := evidence.Evidence{
 		ID:          id,
 		Title:       title,
@@ -1752,7 +1768,7 @@ func mapResult(r *semgrepResult, absRoot string) (evidence.Evidence, bool) {
 		SourceTier:  models.TierSemgrepShim,
 		Category:    resolveCategory(r),
 		Endpoint:    endpoint,
-		Evidence:    snippet,
+		Evidence:    shown,
 		Fix:         strings.TrimSpace(r.Extra.Message),
 		References:  resolveCWE(r),
 		Confidence:  resolveConfidence(r),

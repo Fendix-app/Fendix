@@ -355,6 +355,16 @@ guard. A finding with no recognised guard is unchanged (a proven chain still blo
 sink v3.7.0 never reported stays unreported, and a safe package with a correct guard shows a
 WARN where it used to show nothing.
 
+## Credentials on a reported line
+
+A finding publishes the line it was found on in `evidence`, the operation in
+`sink` and each step of a proven flow in `taint_chain`. A credential in any of
+them is replaced by the secrets scanner's marker before the report is written:
+the literal key of a `jwt.decode` call, a password in a `curl -u` command, the
+password of a database URL a flow starts at. Nothing else on the line changes,
+and the finding's fingerprint is the one the line as written gives. See
+[A credential in another analyzer's finding](secrets.md#a-credential-in-another-analyzers-finding).
+
 ## Example Finding
 
 ```json
