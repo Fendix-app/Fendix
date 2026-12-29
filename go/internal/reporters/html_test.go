@@ -264,7 +264,9 @@ func TestRenderHTML_ContainsMode(t *testing.T) {
 	if !strings.Contains(html, "hybrid scan") {
 		t.Error("missing scan mode in subtitle")
 	}
-	if !strings.Contains(html, "Mode: hybrid") {
+	// The value has an element of its own (direction markup), so look at
+	// the text the page shows rather than at the markup.
+	if !strings.Contains(htmlTestVisibleText(html), "Mode: hybrid") {
 		t.Error("missing mode in metadata footer")
 	}
 }
@@ -454,8 +456,11 @@ func TestRenderHTML_CoverageTableAndVerdict(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
+	// Checked in the text the page shows: a value can have an element of its
+	// own (direction markup) between it and its label.
+	shown := htmlTestVisibleText(out)
 	for _, want := range []string{"Scanner coverage", "semgrep", "unavailable", "dependency_missing", "semgrep binary not installed", "Blocked — coverage also incomplete", "coverage incomplete: semgrep"} {
-		if !strings.Contains(out, want) {
+		if !strings.Contains(shown, want) {
 			t.Errorf("HTML missing %q", want)
 		}
 	}

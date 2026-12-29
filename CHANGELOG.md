@@ -48,6 +48,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every place. The number counts distinct places other than the one shown,
   the same number the HTML report gives as `(+N more)`; two occurrences on
   one line are one place. The PDF still does not list the other places.
+- **Arabic HTML report: code, paths and other left-to-right text keep their
+  order.** The Arabic page (`--lang ar`) is right-to-left, and what a finding
+  shows was laid out the same way, so the browser moved the punctuation at
+  the ends of a line to the other side. `if (!"admin".equals(role)) {` was
+  shown with its brace first and `token = "abc"` with its closing quote
+  first; a fix text began with its full stop; `--enable-active not set` read
+  `enable-active not set--`; the scan's start time was shown back to front
+  (`UTC 0000+ ... 29-12-2026`); and a path with a folder named in Arabic had
+  its parts in reverse. In a report of 288 findings, 46 evidence lines were
+  shown with their end before their start. The file held the right text;
+  only its display was wrong. Each such value is now marked left-to-right
+  and isolated from the text around it (`<bdi dir="ltr">`, or `dir="ltr"` on
+  the element it already had): the evidence, the location and the list of
+  locations, the dataflow steps, id, severity, source, confidence, status,
+  category, references and line of a finding, the subtitle, the start time,
+  duration, mode and version, and the analyzer, state, reason and detail of
+  the coverage table. A finding's title and fix use `dir="auto"`, so English
+  reads left to right and a title or fix written in Arabic stays right to
+  left. The Arabic labels, the alignment and the layout of the page are
+  unchanged; the parts of a finding's source line (`whitebox`, `HIGH`, the
+  status) now follow one another from the right, as the rest of the page
+  does. The English report carries the same markup, which does nothing to
+  left-to-right text: it shows the same text in the same place. Two things
+  to know: a title or fix that begins in Arabic or Hebrew is now laid out
+  right to left in the English report as well, and a script that looked for
+  a label and its value as one string in the HTML source (`Mode: whitebox`)
+  now finds an element between them. The JSON, SARIF and PDF reports are
+  unchanged.
 
 ## [3.8.3] - 2026-12-29
 

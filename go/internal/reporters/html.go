@@ -25,6 +25,8 @@ body,table,.toolbar,.summary,.finding-header,.field{direction:rtl}
 th,td,.field-label,.field-value,.subtitle,.meta{text-align:right}
 .affected-list{padding-right:1.25rem;padding-left:0}
 .finding-id{margin-right:0;margin-left:.5rem}
+/* Left-to-right values keep their own order inside the right-to-left page. */
+bdi,[dir=ltr],[dir=auto]{unicode-bidi:isolate}
 {{end}}
 .container{max-width:1200px;margin:0 auto}
 h1{font-size:1.75rem;margin-bottom:.5rem;color:#f8fafc}
@@ -103,7 +105,7 @@ tr.cov-failed td,tr.cov-unavailable td,tr.cov-unknown td{color:#ffb4b4}tr.cov-un
 <body>
 <div class="container">
 <h1>&#x1f6e1; {{.I18n.ReportTitle}}</h1>
-<p class="subtitle">{{.Metadata.Target}} &mdash; {{.Metadata.Mode}} scan &mdash; {{.Metadata.Duration}}</p>
+<p class="subtitle"><bdi dir="ltr">{{.Metadata.Target}} &mdash; {{.Metadata.Mode}} scan &mdash; {{.Metadata.Duration}}</bdi></p>
 {{if .Metadata.ReleaseDecision}}<div class="verdict verdict-{{.Metadata.ReleaseDecision}}{{if eq .Metadata.CoverageState "incomplete"}} verdict-partial{{end}}">{{verdictLabel .Metadata.ReleaseDecision .Metadata.CoverageState}}</div>{{end}}
 <div class="summary">
 <div class="stat critical"><div class="count">{{.Summary.Critical}}</div><div class="label">{{.I18n.SeverityCritical}}</div></div>
@@ -126,41 +128,41 @@ tr.cov-failed td,tr.cov-unavailable td,tr.cov-unknown td{color:#ffb4b4}tr.cov-un
 <div class="findings" id="findings">
 {{range .Findings}}<div class="finding" data-severity="{{severityRank .Severity}}" data-endpoint="{{.Endpoint}}" data-source="{{.Source}}" onclick="this.classList.toggle('open')">
 <div class="finding-header">
-<span class="badge {{.Severity}}">{{.Severity}}</span>
-<span class="finding-id">{{.ID}}</span>
-<span class="finding-title">{{.Title}}</span>
-<span class="finding-endpoint">{{.Endpoint}}{{if gt (len .AffectedEndpoints) 1}} <em>(+{{sub (len .AffectedEndpoints) 1}} more)</em>{{end}}</span>
+<span class="badge {{.Severity}}" dir="ltr">{{.Severity}}</span>
+<span class="finding-id"><bdi dir="ltr">{{.ID}}</bdi></span>
+<span class="finding-title"><bdi dir="auto">{{.Title}}</bdi></span>
+<span class="finding-endpoint" dir="ltr">{{.Endpoint}}{{if gt (len .AffectedEndpoints) 1}} <em>(+{{sub (len .AffectedEndpoints) 1}} more)</em>{{end}}</span>
 <span class="toggle">&#x25B6;</span>
 </div>
 <div class="finding-body">
-<div class="field"><div class="field-label">{{$.I18n.FieldEvidence}}</div><div class="evidence">{{.Evidence}}</div></div>
-<div class="field"><div class="field-label">{{$.I18n.FieldFix}}</div><div class="field-value">{{.Fix}}</div></div>
-<div class="field"><div class="field-label">{{$.I18n.FieldSource}}</div><div class="field-value">{{.Source}} &middot; {{.Confidence}} {{$.I18n.ConfidenceLabel}}{{if .ConfidenceScore}} ({{.ConfidenceScore}}/100){{end}}{{if .Status}} &middot; {{.Status}}{{end}}</div></div>
-<div class="field"><div class="field-label">{{$.I18n.FieldCategory}}</div><div class="field-value">{{.Category}}</div></div>
-{{if gt (len .AffectedEndpoints) 1}}<div class="field"><div class="field-label">{{$.I18n.FieldAffected}} ({{len .AffectedEndpoints}})</div><div class="field-value"><ul class="affected-list">{{range .AffectedEndpoints}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}
-{{if .Reachable}}<div class="field"><div class="field-label">{{$.I18n.FieldReachable}} ({{len .TaintChain}})</div><div class="field-value"><ol class="affected-list">{{range .TaintChain}}<li><code>{{.File}}:{{.Line}}</code> &mdash; <code>{{.Expr}}</code></li>{{end}}</ol></div></div>{{end}}
-{{if .References}}<div class="field"><div class="field-label">{{$.I18n.FieldReferences}}</div><div class="field-value">{{joinRefs .References}}</div></div>{{end}}
-{{if .Line}}<div class="field"><div class="field-label">{{$.I18n.FieldLocation}}</div><div class="field-value">{{derefLine .Line}}</div></div>{{end}}
+<div class="field"><div class="field-label">{{$.I18n.FieldEvidence}}</div><div class="evidence"><bdi dir="ltr">{{.Evidence}}</bdi></div></div>
+<div class="field"><div class="field-label">{{$.I18n.FieldFix}}</div><div class="field-value"><bdi dir="auto">{{.Fix}}</bdi></div></div>
+<div class="field"><div class="field-label">{{$.I18n.FieldSource}}</div><div class="field-value"><bdi dir="ltr">{{.Source}}</bdi> &middot; <bdi dir="ltr">{{.Confidence}}</bdi> {{$.I18n.ConfidenceLabel}}{{if .ConfidenceScore}} ({{.ConfidenceScore}}/100){{end}}{{if .Status}} &middot; <bdi dir="ltr">{{.Status}}</bdi>{{end}}</div></div>
+<div class="field"><div class="field-label">{{$.I18n.FieldCategory}}</div><div class="field-value"><bdi dir="ltr">{{.Category}}</bdi></div></div>
+{{if gt (len .AffectedEndpoints) 1}}<div class="field"><div class="field-label">{{$.I18n.FieldAffected}} ({{len .AffectedEndpoints}})</div><div class="field-value"><ul class="affected-list">{{range .AffectedEndpoints}}<li><bdi dir="ltr">{{.}}</bdi></li>{{end}}</ul></div></div>{{end}}
+{{if .Reachable}}<div class="field"><div class="field-label">{{$.I18n.FieldReachable}} ({{len .TaintChain}})</div><div class="field-value"><ol class="affected-list">{{range .TaintChain}}<li><code dir="ltr">{{.File}}:{{.Line}}</code> &mdash; <code dir="ltr">{{.Expr}}</code></li>{{end}}</ol></div></div>{{end}}
+{{if .References}}<div class="field"><div class="field-label">{{$.I18n.FieldReferences}}</div><div class="field-value"><bdi dir="ltr">{{joinRefs .References}}</bdi></div></div>{{end}}
+{{if .Line}}<div class="field"><div class="field-label">{{$.I18n.FieldLocation}}</div><div class="field-value"><bdi dir="ltr">{{derefLine .Line}}</bdi></div></div>{{end}}
 </div>
 </div>
 {{end}}</div>
 <div class="meta">
-<span>{{.I18n.ScanStartedLabel}} {{formatTime .Metadata.StartedAt}}</span>
-<span>{{.I18n.DurationLabel}} {{.Metadata.Duration}}</span>
-<span>{{.I18n.ModeLabel}} {{.Metadata.Mode}}</span>
+<span>{{.I18n.ScanStartedLabel}} <bdi dir="ltr">{{formatTime .Metadata.StartedAt}}</bdi></span>
+<span>{{.I18n.DurationLabel}} <bdi dir="ltr">{{.Metadata.Duration}}</bdi></span>
+<span>{{.I18n.ModeLabel}} <bdi dir="ltr">{{.Metadata.Mode}}</bdi></span>
 <span>{{.I18n.EndpointsLabel}} {{.Metadata.EndpointsCount}}</span>
 <span>{{.I18n.TotalFindingsLabel}} {{.Total}}</span>
-<span>Fendix {{.Metadata.Version}}</span>
+<span dir="ltr">Fendix {{.Metadata.Version}}</span>
 </div>
 <section class="coverage">
 <h2>{{.I18n.CoverageTitle}}</h2>
 {{if .Metadata.Coverage}}
-<p class="coverage-verdict {{if .Metadata.Coverage.ConfiguredComplete}}ok{{else}}gap{{end}}">{{if .Metadata.Coverage.ConfiguredComplete}}{{.I18n.CoverageComplete}}{{else}}{{.I18n.CoverageIncomplete}} {{joinRefs .Metadata.Coverage.Gaps}}{{end}}</p>
-{{if .Metadata.Coverage.RequiredGaps}}<p class="coverage-verdict gap">{{.I18n.CoverageRequiredMissing}} {{joinRefs .Metadata.Coverage.RequiredGaps}}</p>{{end}}
+<p class="coverage-verdict {{if .Metadata.Coverage.ConfiguredComplete}}ok{{else}}gap{{end}}">{{if .Metadata.Coverage.ConfiguredComplete}}{{.I18n.CoverageComplete}}{{else}}{{.I18n.CoverageIncomplete}} <bdi dir="ltr">{{joinRefs .Metadata.Coverage.Gaps}}</bdi>{{end}}</p>
+{{if .Metadata.Coverage.RequiredGaps}}<p class="coverage-verdict gap">{{.I18n.CoverageRequiredMissing}} <bdi dir="ltr">{{joinRefs .Metadata.Coverage.RequiredGaps}}</bdi></p>{{end}}
 <table class="coverage-table">
 <thead><tr><th>{{.I18n.CoverageAnalyzer}}</th><th>{{.I18n.CoverageClass}}</th><th>{{.I18n.CoverageReason}}</th><th>{{.I18n.CoverageAttempts}}</th><th>{{.I18n.CoverageDetail}}</th></tr></thead>
 <tbody>
-{{range .Metadata.ScannerStatus}}<tr class="cov-{{.Class}}"><td>{{.Name}}</td><td>{{classLabel .Class}} <span class="muted">({{.Class}})</span></td><td>{{.Reason}}</td><td>{{if gt .Attempts 1}}{{itoa .Attempts}}{{end}}</td><td>{{.Detail}}</td></tr>
+{{range .Metadata.ScannerStatus}}<tr class="cov-{{.Class}}"><td><bdi dir="ltr">{{.Name}}</bdi></td><td>{{classLabel .Class}} <span class="muted" dir="ltr">({{.Class}})</span></td><td><bdi dir="ltr">{{.Reason}}</bdi></td><td>{{if gt .Attempts 1}}{{itoa .Attempts}}{{end}}</td><td><bdi dir="ltr">{{.Detail}}</bdi></td></tr>
 {{end}}</tbody></table>
 {{else}}<p class="muted">{{.I18n.CoverageNotRecorded}}</p>{{end}}
 </section>
@@ -222,7 +224,23 @@ func RenderHTML(w io.Writer, findings []models.Finding, meta ScanMetadata) error
 // RenderHTMLOpts is the Sprint-10 variant of RenderHTML that honours
 // HTMLOptions.Lang. The behaviour for opts.Lang=="" or "en" is
 // byte-identical to the pre-Sprint-10 output (modulo the new
-// <html lang="..."> attribute, which existing CSS doesn't care about).
+// <html lang="..."> attribute, which existing CSS doesn't care about,
+// and the direction markup described below).
+//
+// Direction. The Arabic page is right-to-left, and most of what a report
+// shows is not: code, paths, identifiers, URLs, timestamps and the
+// engine's English prose. Each such value is wrapped in <bdi dir="ltr">,
+// or sits in an element with dir="ltr", so the browser lays it out left
+// to right and apart from the text around it; without that a closing
+// brace is drawn before the line it ends and a date back to front. A
+// finding's title and fix use dir="auto": they are prose, and an imported
+// or plugin finding can carry them in Arabic. The wrapper is an inline
+// <bdi> wherever the element around the value is laid out by the page's
+// direction (a list item keeps its bullet on the right, a table cell its
+// alignment). The same markup is written for every language; in a
+// left-to-right page it does nothing to left-to-right text. A value added
+// to the template needs the same treatment:
+// TestRenderHTML_ArabicLeavesNoLatinTextInRightToLeftFlow fails without it.
 func RenderHTMLOpts(w io.Writer, findings []models.Finding, meta ScanMetadata, opts HTMLOptions) error {
 	lang := opts.Lang
 	if lang == "" {
