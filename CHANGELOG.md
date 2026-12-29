@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `secrets.yaml` and the five Python rules of `crypto.yaml`) match the
   statement a credential is in. Their finding's `evidence` now carries the
   secrets scanner's marker (`[REDACTED len=N sha256:...]`) in place of each
-  literal, whatever its shape, `sink` carries `"…"`, and `symbol` is empty.
+  literal's content, whatever its shape, `sink` carries `"…"`, and `symbol`
+  is empty.
   The replacement runs before the 200-character cut and covers a literal that
   does not close on the line. What matches does not change, nor does a
   finding's fingerprint, severity, status or confidence: a `secrets` finding

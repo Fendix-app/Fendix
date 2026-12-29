@@ -133,8 +133,37 @@ func TestSecretsRuleLineReadFromDiskCarriesNoLiteralContent(t *testing.T) {
 	}
 	assertNoWindow(t, "Evidence", ev.Evidence, value)
 	assertNoWindow(t, "Sink", ev.Sink, value)
-	if want := "client_secret = " + secrets.RedactValue(value); ev.Evidence != want {
+	if want := `client_secret = "` + secrets.RedactValue(value) + `"`; ev.Evidence != want {
 		t.Errorf("Evidence = %q, want %q", ev.Evidence, want)
+	}
+}
+
+// The marker stands for the content of a literal, and the quotes around it
+// stay, as they do around a value the secrets scanner redacts. A reader still
+// sees a string where one stood, and of which kind.
+func TestSecretsRuleEvidenceKeepsTheQuotes(t *testing.T) {
+	root := t.TempDir()
+	a, b := sampleValue(8, 16), sampleValue(9, 20)
+	ma, mb := secrets.RedactValue(a), secrets.RedactValue(b)
+
+	for _, tc := range []struct{ name, line, want string }{
+		{"double quotes", `client_secret = "` + a + `"`, `client_secret = "` + ma + `"`},
+		{"single quotes", `api_key = '` + a + `'`, `api_key = '` + ma + `'`},
+		{"a bytes prefix", `auth_token = b"` + a + `"`, `auth_token = b"` + ma + `"`},
+		{"triple quotes", `private_key = """` + a + `"""`, `private_key = """` + ma + `"""`},
+		{"two literals", `password = "` + a + `"; token = '` + b + `'`, `password = "` + ma + `"; token = '` + mb + `'`},
+		{"a literal that does not close", `private_key = """` + b, `private_key = """` + mb},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := secretsResult(root, tc.line)
+			ev, ok := mapResult(&r, root)
+			if !ok {
+				t.Fatal("the match was dropped")
+			}
+			if ev.Evidence != tc.want {
+				t.Errorf("Evidence = %q, want %q", ev.Evidence, tc.want)
+			}
+		})
 	}
 }
 

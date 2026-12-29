@@ -460,15 +460,16 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rule template, the required
 
 A rule whose `metadata.category` is `secrets` matches the statement a credential
 is in, so its finding publishes that line with every string literal replaced.
-`evidence` carries the marker the secrets scanner writes, and `sink` the fixed
-`"…"`:
+`evidence` carries the marker the secrets scanner writes in place of each
+literal's content, inside the literal's own quotes, and `sink` the fixed `"…"`
+in place of the whole literal:
 
 ```json
 {
   "rule_id": "python-hardcoded-secret-assignment",
   "category": "secrets",
   "endpoint": "app/settings.py:14",
-  "evidence": "client_secret = [REDACTED len=16 sha256:5f1c9a02...]",
+  "evidence": "client_secret = \"[REDACTED len=16 sha256:5f1c9a02...]\"",
   "sink": "client_secret = \"…\""
 }
 ```
