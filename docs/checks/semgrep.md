@@ -459,7 +459,7 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rule template, the required
 ### Evidence of a `secrets` rule
 
 A rule whose `metadata.category` is `secrets` matches the statement a credential
-is in, so its finding publishes that line with every string literal replaced.
+is in, so its finding publishes that line with its string literals replaced.
 `evidence` carries the marker the secrets scanner writes in place of each
 literal's content, inside the literal's own quotes, and `sink` the fixed `"…"`
 in place of the whole literal:
@@ -477,6 +477,15 @@ in place of the whole literal:
 - **Every literal on the line, whatever its shape.** A short password and a
   hyphenated one are replaced like a token. A literal that does not close on the
   line (the first line of a multi-line string) is replaced to the end.
+- **In `sink`, a name that indexes a mapping stays.** `cfg["region"] = "…"`
+  keeps `region`, as `region = "…"` keeps its variable: the sink is what tells
+  two matches of one rule in one file apart, and what a consumer compares
+  between two scans. An index is a literal that is the whole subscript of an
+  expression (`cfg["a"]`, `load()["a"]`); a list of one value (`["a"]`) and an
+  index built from more than the literal are replaced. An index with the shape
+  of a credential (16 letters or digits in a row) is replaced too; a shorter
+  credential used as an index is left in `sink`, as before. `evidence` replaces
+  an index like any other literal.
 - **Before the 200-character cut**, so a long literal is never printed up to the
   cut, and a marker is never cut short.
 - **The same marker as the secrets scanner** (see
@@ -486,7 +495,23 @@ in place of the whole literal:
 - **The assignment target stays**, as it does for the secrets scanner: it tells
   a reviewer which credential to rotate.
 - **Identity does not move.** A `secrets` finding is keyed on its rule and file;
-  neither `evidence` nor `sink` is read.
+  neither `evidence` nor `sink` is read. The published `sink` does change for a
+  finding with a literal that is not an index name: v3.8.3 masked only a
+  literal with 16 letters or digits in a row.
+- **Five bundled rules of the category are not statement rules.**
+  `python-md5-used-for-password`, `python-sha1-used-for-password`,
+  `python-legacy-cipher-import`, `python-random-for-token-generation` and
+  `python-random-token-assignment` name an operation. Their line is published
+  as any other rule's line is, and a credential on it is replaced as on any
+  other analyzer's line. A rule of the category that is not one of the five, a
+  custom one included, is a statement rule.
+- **A stored report is rendered the same way.** `fendix report` publishes a
+  finding of a statement rule from a report an earlier release wrote as a scan
+  publishes it now. It knows the finding by its `source_tier`
+  (`semgrep_shim` or `semgrep_taint`), `category` and `rule_id`; one with no
+  `source_tier` is read as another analyzer's. What was stored was cut at 200
+  characters before anything was replaced, so a literal the cut divides is
+  replaced up to the cut and its marker describes what was left of the value.
 
 Text outside a literal is kept as written, a trailing comment included. Every
 other category keeps its literals: there the literal is a route path or a query,

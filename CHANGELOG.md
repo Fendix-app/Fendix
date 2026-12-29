@@ -11,21 +11,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Five places where a report printed a credential it should have replaced. None
 changes what is reported, a finding's fingerprint, its occurrences, its
-severity or its status. v3.8.3 and the releases before it printed these values,
-so a report, a stored finding or a saved baseline made by one of them can hold
-them in the clear.
+severity or its status. What changes is published text: `evidence`, and the
+`sink` of a finding whose operation held a literal value. v3.8.3 and the
+releases before it printed these values, so a report, a stored finding or a
+saved baseline made by one of them can hold them in the clear.
 
-- **A Semgrep `secrets` rule publishes its line with every string literal
-  replaced.** The bundled rules of category `secrets` (the six of
-  `secrets.yaml` and the five Python rules of `crypto.yaml`) match the
-  statement a credential is in, and their finding's `evidence` was that
-  statement as written: `client_secret = "VALUE"` in full, while `sink` masked
-  only a literal with a run of 16 letters or digits. `evidence` now carries the
+Measured on 20 test trees (765 findings) scanned by v3.8.3 and by this change,
+with Semgrep and the Python analyzer on: exit codes, finding counts,
+fingerprints, occurrences, severities and statuses are identical; `evidence`
+changes in 29 findings and `sink` in 10, each of which held a literal value.
+The four benchmark corpora of this repository are among them, and no text of
+theirs changes.
+
+- **A Semgrep `secrets` rule publishes its statement with its string literals
+  replaced.** The six bundled rules of `secrets.yaml` match the statement a
+  credential is in, and their finding's `evidence` was that statement as
+  written: `client_secret = "VALUE"` in full, while `sink` masked only a
+  literal with a run of 16 letters or digits. `evidence` now carries the
   secrets scanner's marker (`[REDACTED len=N sha256:...]`) in place of each
-  literal's content, whatever its shape and inside the literal's own quotes,
-  `sink` carries `"…"`, and `symbol` is empty. The replacement runs before the
+  literal's content, whatever its shape and inside the literal's own quotes.
+  `sink` carries `"…"` in place of each literal except a name that indexes a
+  mapping: `cfg["region"] = "…"` keeps `region`, so two matches of one rule in
+  one file keep the sinks that tell them apart. An index with the shape of a
+  credential is replaced; a shorter credential used as an index is left in
+  `sink`, as before. `symbol` is empty. The replacement runs before the
   200-character cut and covers a literal that does not close on the line. A
-  `secrets` finding is keyed on its rule and file, and neither field is read.
+  custom rule of category `secrets` is published the same way.
+  The five Python rules of `crypto.yaml` in that category name an operation (a
+  weak password hash, a legacy cipher, a random token that is not
+  cryptographic), not a statement that holds a credential. Their line is
+  published as any other rule's line is, and is unchanged unless it holds a
+  credential the next item replaces.
+  Fingerprints and occurrences do not change: a `secrets` finding is keyed on
+  its rule and file, and neither field is read. The published `sink` of a
+  finding whose statement holds a literal value does change, so a consumer
+  that compares `sink` text between two scans sees that finding's sink differ
+  once.
 - **A credential on the line of another analyzer's finding is replaced.** A
   Semgrep rule outside `secrets` and the Python analyzer publish the line they
   found in `evidence`, the operation in `sink` and each step of a proven flow
@@ -44,13 +65,24 @@ them in the clear.
   issues keep matching. The published `sink` of a finding that held a
   credential now differs from the one an earlier release published for it, and
   that finding's fingerprint cannot be recomputed from the published report.
-  `fendix report` applies the same replacement to a stored report it renders,
-  so one written by an earlier release comes out with these credentials
-  replaced; the stored file is not rewritten.
-  Not covered: a credential the 200-character cut divides, a token key wrapped
-  in a call (`bytes("…")`, an environment default), and any form no pattern
-  reads. See `docs/checks/secrets.md`, "A credential in another analyzer's
-  finding".
+  The secrets scanner's own evidence gets the same replacement for the three
+  forms no pattern of its own reads: curl basic authentication, a password in
+  the userinfo of a URL of another scheme, and a credential in the query of a
+  URL.
+  `fendix report` publishes a stored report as a scan of this release
+  publishes its findings: this replacement, the statement of a Semgrep
+  `secrets` rule (first item) and the secrets scanner's own evidence (fourth
+  and fifth items). One written by an earlier release so comes out with these
+  credentials replaced; the stored file is not rewritten, and its fingerprints
+  and occurrences are passed through. A report this release wrote comes out
+  byte for byte as it went in. A stored Semgrep finding is known by its
+  `source_tier`; one with none is read as another analyzer's.
+  Not covered: a credential the 200-character cut divides (in a stored report
+  the cut was made before anything was replaced, so the marker describes what
+  was left of the value), a token key wrapped in a call (`bytes("…")`, an
+  environment default), and any form no pattern reads. See
+  `docs/checks/secrets.md`, "A credential in another analyzer's finding" and
+  "A stored report rendered again".
 - **A saved baseline carries the report's text.** `--save-baseline` wrote the
   findings before the values the scan authenticated with (`--auth`) were
   removed from them, and with every source line as the analyzers wrote it. A

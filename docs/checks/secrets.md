@@ -378,9 +378,10 @@ about a line (an injection, a token decoded without verification) and publish
 the line they found, which can hold a credential the scanner redacted one
 finding further down, or one it has no rule for.
 
-Before a report is written, every finding that is not the secrets scanner's has
-the credentials in its source text replaced by the same marker, in `evidence`,
-in `sink` and in each `taint_chain[].expr`:
+Before a report is written, every finding has the credentials in its source
+text replaced by the same marker, in `evidence`, in `sink` and in each
+`taint_chain[].expr`. The scanner's own finding gets the replacement too, on
+top of what it redacted when it read the line:
 
 - **Whatever a pattern of the secrets scanner captures in that text**, reported
   or not: a database URL's password, a key in a known format, a password
@@ -422,7 +423,8 @@ in `sink` and in each `taint_chain[].expr`:
 - **`fendix report` replaces them too.** It renders a stored report, which can
   be one an earlier release wrote with each line as its analyzer found it. The
   credential is replaced in what is rendered; the stored file is not rewritten,
-  and the fingerprints in it are passed through.
+  and the fingerprints in it are passed through. See
+  [A stored report rendered again](#a-stored-report-rendered-again).
 - **An imported result** (`fendix import`) is another tool's text. The patterns
   and the three forms apply to it; a call by its bare name is not read as a
   token call.
@@ -437,6 +439,34 @@ What this does not cover:
   the clear, and so can anything copied from it; rendering it again with
   `fendix report` replaces them in the new rendering only.
 - A token call is read 4 KiB into its arguments.
+
+### A stored report rendered again
+
+`fendix report` renders a stored report as JSON, HTML, SARIF or PDF. The report
+can be one that v3.8.3 or an earlier release wrote. What is rendered from it
+carries the text a scan of this release publishes:
+
+- **Another analyzer's finding**: the credentials on its line replaced, as
+  above.
+- **A finding of a Semgrep `secrets` rule** whose match is the statement a
+  credential is in: the statement with its literals replaced. See
+  [Evidence of a `secrets` rule](semgrep.md#evidence-of-a-secrets-rule).
+- **The secrets scanner's own finding**: a credential that stood beside the
+  match is replaced with it. That is the secret half of an AWS key pair in the
+  evidence of an access key id, a `private_key` that is not a PEM block in the
+  evidence of a service-account document, another credential property of a
+  JDBC connection string, and the three forms above.
+
+What an earlier release stored was cut to its window, or at 200 characters,
+before anything was replaced. A value the cut divided is replaced up to the
+cut, and its marker describes what was left of it, not the whole value. A
+stored Semgrep finding is known by its `source_tier`; one with none is read as
+another analyzer's.
+
+Rendering is stable. A report this release wrote, rendered as JSON, comes out
+byte for byte as it went in, and so does one that was already rendered. The
+stored file is never rewritten, and the fingerprints and occurrences in it are
+passed through unchanged.
 
 ## Fixture-shaped values (v2.0)
 

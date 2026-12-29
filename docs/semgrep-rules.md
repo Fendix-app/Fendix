@@ -337,6 +337,15 @@ A rule in the bundled pack uses one of five categories.
 | `secrets` | Hardcoded credentials, keys and certificates. The bundled Python rules for weak password hashing, legacy ciphers and non-cryptographic random tokens also use it. |
 | `crypto` | Weak cryptography. textscan's weak-crypto checks use it, and so do the JavaScript/TypeScript and Java rules for weak password hashing and weak random tokens, so a finding of both on one line collapses into one. |
 
+A `secrets` rule's finding publishes the line it matched with its string
+literals replaced, because that line holds the credential: see
+[Evidence of a `secrets` rule](./checks/semgrep.md#evidence-of-a-secrets-rule).
+The five bundled Python rules for weak password hashing, legacy ciphers and
+non-cryptographic random tokens name an operation, not a statement that holds
+a credential, and publish their line as any other rule does. A rule of the
+category that is not one of those five, a custom one included, is read as a
+statement rule.
+
 There is no separate category for SSRF, path traversal, open redirect or
 SSTI. The engine collapses two findings on one line only when their
 categories match, and textscan reports these as `injection`. A Semgrep rule
