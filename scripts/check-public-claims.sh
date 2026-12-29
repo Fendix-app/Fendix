@@ -39,4 +39,4 @@ grep -F 'CURRENT_SIGN_REPO="Fendix-app/Fendix"' scripts/install.sh >/dev/null
 # shellcheck disable=SC2016 # Match the literal shell assignment.
 grep -F 'REPO="${FENDIX_REPO:-Fendix-app/Fendix}"' scripts/install.sh >/dev/null
 grep -F 'Fendix-app/homebrew-fendix' .github/workflows/release.yml >/dev/null
-grep -F 'fendixapp/fendix@sha256:34fa1e589d0cea47da480d356403dd74d27c523ef56297a75ebe2c0f10dc3cda' README.md >/dev/null
+grep -F 'fendixapp/fendix@sha256:f8583f77958c96306bd8ce55c1ebc0616f5f52dbae10995adba2a1fe11bc7f4b' README.md >/dev/null
