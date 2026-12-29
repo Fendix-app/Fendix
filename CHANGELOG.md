@@ -76,6 +76,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a label and its value as one string in the HTML source (`Mode: whitebox`)
   now finds an element between them. The JSON, SARIF and PDF reports are
   unchanged.
+- **An API description that starts with a byte-order mark is read.** Some
+  editors and exporters, mostly on Windows, put the three-byte UTF-8
+  byte-order mark at the start of a file. A JSON OpenAPI or Swagger document
+  saved that way and given with `--spec` was refused, and the scan went on
+  without it: `spec` was recorded `failed` / `input_error` with `parsing
+  JSON spec: invalid character '\ufeff' looking for beginning of value`,
+  coverage was incomplete, the endpoints only the document names were not
+  scanned, and a scan with no other source of endpoints ended with `no
+  endpoints discovered` (exit 2). This held for a `.json` file and for a URL
+  that ends in `.json` or answers with a JSON content type. The Python spec
+  check (`auth`, in a scan with `--code`) refused the same document and
+  reported one `SEC-SPEC-PARSE` finding, `OpenAPI spec could not be parsed`,
+  in place of the document's findings. One mark at the very start is now
+  dropped before the document is read, for a file and for a URL, for JSON
+  and for YAML, by the crawler and by the spec check, so a marked document
+  gives the endpoints and findings of the same document without the mark.
+  For such a document `spec` is now `ok`, its endpoints are scanned,
+  `SEC-SPEC-PARSE` is gone and the document's own `SEC-SPEC-*` findings are
+  reported, so the scan can report findings it did not before, and its exit
+  code follows them. A marked YAML document was read already, and still is.
+  Nothing changes for a document without a mark. Only the UTF-8 mark is
+  handled, and only one, at the start: a second mark, or one further in, is
+  content, so a JSON document that starts with two is still refused. The
+  size limit, the report schema, fingerprints and what each check looks for
+  are unchanged.
 
 ## [3.8.3] - 2026-12-29
 
