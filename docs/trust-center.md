@@ -49,7 +49,7 @@ outside that flag. See [Privacy](privacy.md) for the exact hermetic commands.
 
 ## 3. Integrity of what you install
 
-The current stable release is [v3.8.3](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.3), built from commit `9c34064c01ac9e12716de4b0188f03fa5b8baa79` with Go 1.27.5. It reports fewer false positives in Python code and redacts a credential in the query of a database URL written as `scheme://user:password@host` in finding evidence (a JDBC connection string is not covered: only its `password=` property is redacted), with unchanged report schema, SARIF structure and occurrence fingerprints. Verification binds the bytes or image digest to that exact release signer; it does not certify that every bundled dependency has no advisory.
+The current stable release is [v3.8.3](https://github.com/Fendix-app/Fendix/releases/tag/v3.8.3), built from commit `9c34064c01ac9e12716de4b0188f03fa5b8baa79` with Go 1.27.5. It reports fewer false positives in Python code and redacts a credential in the query of a MongoDB, PostgreSQL, MySQL, SQL Server, Redis or SQLite URL written as `scheme://user:password@host` in finding evidence (a JDBC connection string that carries its password as a `password=` property is not covered: only that property is redacted), with unchanged report schema, SARIF structure and occurrence fingerprints. Verification binds the bytes or image digest to that exact release signer; it does not certify that every bundled dependency has no advisory.
 
 | Topic | Where |
 |-------|-------|

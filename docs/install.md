@@ -233,8 +233,11 @@ cosign verify-blob \
 
 For a signed binding between the binary digest and its source commit, follow
 [the build-record verification](../SECURITY.md#verifying-binary-release-binding).
-The published per-binary `.intoto.jsonl` is plain metadata; the independently
-verifiable container SLSA attestation is documented in
+From v3.8.3 each binary also ships a `.sigstore.json` bundle that holds its
+signed SLSA provenance: see
+[verifying per-binary SLSA provenance](../SECURITY.md#verifying-per-binary-slsa-provenance).
+The per-binary `.intoto.jsonl` beside it is plain metadata. The container's
+SLSA attestation is documented in
 [SECURITY.md](../SECURITY.md#verifying-container-slsa-build-provenance).
 
 Verify a `.deb` or `.rpm` package (same pattern, swap the asset name):

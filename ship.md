@@ -79,7 +79,7 @@ docker pull docker.io/fendixapp/fendix:X.Y.Z  # multi-arch manifest picks the ri
 
 # Replace the generated Release body with the approved notes, then read it back
 gh release edit vX.Y.Z -R Fendix-app/Fendix --notes-file release-notes-vX.Y.Z.txt
-gh release view vX.Y.Z -R Fendix-app/Fendix --json body --jq .body | diff - release-notes-vX.Y.Z.txt && echo "release body matches"
+gh release view vX.Y.Z -R Fendix-app/Fendix --json body --jq '.body|rtrimstr("\n")' | diff - release-notes-vX.Y.Z.txt && echo "release body matches"
 ```
 
 Optional: spot-check that `brew install fendix` (with the tap added and the formula trusted through `brew trust --formula Fendix-app/fendix/fendix`) picks up the new version.

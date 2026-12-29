@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 A precision patch for Python code, with one redaction fix:
 - several Python checks reported code that is not the weakness they name;
-- a credential in the query of a database URL was printed in a finding's
-  evidence;
+- a credential in the query of a `user:password@host` database URL was
+  printed in a finding's evidence;
 - each binary's SLSA provenance can now be verified on its own.
 
 Report schema, SARIF structure, the security catalog, CLI flags, decision
@@ -33,15 +33,25 @@ fixture case).
   database-URL finding redacted the password before the host
   (`postgres://app:[REDACTED ...]@host/db`) but left the URL's query as
   written, so v3.8.2 printed `?sslpassword=VALUE` in full in the finding's
-  evidence. A query property named for a credential (`sslpassword=`,
-  `token=`, `api_key=`, `pass=`) or carrying one in its value
-  (`authMechanismProperties=AWS_SESSION_TOKEN:...`) is now redacted like the
-  password. A path to a key file (`sslkey=`) is not a credential and is left.
-  What matches, and the finding's fingerprint and status, do not change. A
-  report an earlier release made from such a URL can hold that credential in
-  the clear. A JDBC connection string is not covered: its `password=`
-  property is redacted as before, and its other properties (`sslpassword=`,
-  `token=`, a key-store password) are still printed as written.
+  evidence. A query property is now redacted like the password when its name
+  ends in `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token` or an
+  access, account, API, secret or shared `key` (`sslpassword=`, `token=`,
+  `api_key=`), when its name is `pass` or `auth`, alone or after `_`, `.` or
+  `-` (`pass=`, `db_pass=`), or when such a name stands inside its value
+  (`authMechanismProperties=AWS_SESSION_TOKEN:...`). A path to a key file
+  (`sslkey=`) is not a credential and is left. What matches, and the
+  finding's fingerprint and status, do not change. The limits of this
+  release:
+  - A property with another name (`password2=`, `pw=`, `key=`) and a
+    credential after `#` are printed as written.
+  - A JDBC connection string that carries its password as a property
+    (`jdbc:mysql://host/db?user=u&password=...`) is not covered. Its
+    `password=` property is redacted as before, and its other properties
+    (`sslpassword=`, `token=`, a key-store password) are printed as written.
+    When it also has a `user:password@` part, that password is printed as
+    written too.
+  - A report or a saved baseline (`--save-baseline`) that an earlier release
+    made from such a URL can hold that credential in the clear.
 
 ### Fixed
 
@@ -133,12 +143,13 @@ fixture case).
   occurrence of a grouped finding is no longer reported, its top-level
   `endpoint` and `fingerprint` are those of the next occurrence. Positional
   ids (`SEC-nnn`) shift when a whole finding is removed.
-- **Evidence text.** The evidence of a database-URL finding with a credential
-  in its query changes, because that credential is now redacted. A snapshot
-  that pins the old text needs regenerating.
-- **Reports already stored.** This release does not rewrite them. Treat a
-  report an earlier release made from a database URL with a credential in its
-  query as holding that credential.
+- **Evidence text.** The evidence of a `user:password@host` database-URL
+  finding with a credential in its query changes, because that credential is
+  now redacted. A snapshot that pins the old text needs regenerating.
+- **Reports and baselines already written.** This release does not rewrite
+  them. Treat a report or a saved baseline (`--save-baseline`) that an
+  earlier release made from a `user:password@host` database URL with a
+  credential in its query as holding that credential.
 
 ## [3.8.2] - 2026-12-20
 
